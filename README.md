@@ -12,6 +12,11 @@ The historical catalogue includes adult-rated works and cover art. Use Filters t
 
 从一处署名出发，沿作品、公开提及和旧站友链，回看 2000—2015 年的亚洲兽圈创作。语言按钮可切换建议译名与原文。资料中包含成人向书目和封面，可在筛选中隐藏。
 
+## Contributors
+
+- [Shenhong-code](https://github.com/Shenhong-code) leads the project, sets the inclusion criteria and reviews the archive.
+- [OpenAI Codex](https://github.com/codex) assisted with research, software development, translation and testing.
+
 ## Preview
 
-Serve this directory with a static HTTP server. The site uses relative asset paths and works at a GitHub Pages project URL.
+Serve this directory with a static HTTP server. The site uses relative asset paths and works at a GitHub Pages project URL. For local previews, serve WebP files as `image/webp` so download managers recognize them as images.
