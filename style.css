@@ -894,6 +894,15 @@ html:lang(en) .sheetTop>.row{flex-shrink:0}
 .aboutPage section{display:grid;grid-template-columns:30% 1fr;gap:20px;padding:27px 0;border-bottom:1px solid #e5d7bc}
 .aboutPage h2{font:600 21px/1.45 var(--serif);margin:0;color:#35436d}
 .aboutPage>.row{margin-top:28px}
+.projectEmail{color:#354677;font-family:var(--sans);text-decoration:underline;text-decoration-color:#a7aec3;text-underline-offset:3px;user-select:text}
+.projectEmail:hover,.projectEmail:focus-visible{color:var(--rust);text-decoration-color:currentColor}
+.aboutPage .projectEmail{display:inline-block;max-width:100%;margin-top:8px;font-size:17px;font-weight:600}
+.aboutPage .projectContact>div{min-width:0}
+.sheetTop:has(.projectContact){display:grid;grid-template-columns:minmax(0,1fr) auto;row-gap:6px}
+.sheetTop:has(.projectContact)>:first-child{overflow-wrap:anywhere}
+.sheetTop .projectContact{grid-column:1/-1;display:flex;align-items:baseline;flex-wrap:wrap;gap:0 10px;color:#735638;font-size:14px}
+.sheetTop .projectEmail{padding-block:2px;font-weight:500}
+@media(max-width:650px){.sheetTop .projectContact{font-size:13px;column-gap:7px}.sheetTop:has(.projectContact){row-gap:4px}}
 @media(max-width:670px){.aboutPage section{display:block}.aboutPage h2{margin-bottom:8px}.aboutStats span{font-size:12px}.aboutPage .btn{white-space:normal}}
 @media(min-width:941px){body>header nav{gap:clamp(12px,1.6vw,31px)} body>header{gap:clamp(11px,1.7vw,32px)}}
 @media(max-width:940px){body>header nav{justify-content:space-between;gap:4px}body>header nav button{font-size:clamp(12px,3.45vw,16px);padding-inline:0}}

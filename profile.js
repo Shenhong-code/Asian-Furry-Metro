@@ -248,7 +248,8 @@ function drawSheet(flip=false){
  layer.classList.add('open');layer.removeAttribute('hidden');
  let card='<section class="reader '+(back?'reverse':'')+(flip?' turning':'')+'" aria-label="'+T('节点档案')+'" tabindex="-1">'+
   '<div class="sheetTop"><div><div class="eyebrow">'+esc(T('{0}档案',kind(c.n.kind)))+'　/　'+(state.mode==='unknown'?T('未注明日期'):esc(cutOff()))+'</div><h1>'+nsfw(c.id)+esc(localName[0])+(localName[1]?'<em>'+esc(localName.slice(1).join(' / '))+'</em>':'')+'</h1>'+altTitle(c.id)+'<div class="sheetMeta">'+(D.regions?.[c.id]?.region?'<span title="'+T('创作与发表地区')+'">'+esc(T(D.regions[c.id].region))+'</span>':'')+correction(c.actor?'credit':c.n.kind==='work'?'work':'other',c.id)+'</div></div>'+
-  '<div class="row">'+actions+btn('dismiss',T('关闭档案'),'close','icon')+'</div></div>'+
+  '<div class="row">'+actions+btn('dismiss',T('关闭档案'),'close','icon')+'</div>'+
+  (c.actor?projectContact(c.id):'')+'</div>'+
   '<div class="sheetPaper">'+(back?backPage(c):aboutProfile(c))+'</div>'+profileRail(c)+
   '<button class="paperTab" data-act="previousSheet" aria-label="'+T('返回上一节点')+'" title="'+T('返回上一节点')+'">'+ico('back',19)+'</button></section>';
  const old=layer.querySelector('.profileBody'),section=old?.querySelector('.bioText');

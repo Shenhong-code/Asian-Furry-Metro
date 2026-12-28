@@ -386,6 +386,18 @@ function exportData(){
 }
 function intro(eyebrow,t,p){return '<div class="eyebrow">'+eyebrow+'</div><h1>'+T(t)+'</h1><p class="intro">'+T(p)+'</p>'}
 
+const projectMailbox='kemonoatlas@outlook.com';
+function projectContact(id){
+ const label=T('项目反馈与补充');
+ const subject=['Kemono Atlas',label];
+ if(id)subject.push(rawTitle(id)+' ['+id+']');
+ const mailto='mailto:'+projectMailbox+'?subject='+encodeURIComponent(subject.join(' · ').replace(/[\r\n]+/g,' '));
+ const link='<a class="projectEmail" href="'+esc(mailto)+'" dir="ltr">'+projectMailbox+'</a>';
+ if(id)return '<div class="projectContact"><span>'+esc(label)+'</span>'+link+'</div>';
+ return '<section class="projectContact"><h2>'+esc(label)+'</h2><div><p>'+
+  esc(T('发现署名有误，或想补充创作者、作品和旧站资料？欢迎来信。如果有原始链接、书影或其他出处，也请一并附上。'))+
+  '</p>'+link+'</div></section>'
+}
 function aboutProject(){
  const published=new Set([...Object.keys(D.artistStarts||{}),...D.edges.filter(e=>e.date&&e.date.slice(0,4)<='2015'&&!['rejected','unknown','conflict','candidate'].includes(e.status)).flatMap(e=>[e.a,e.b])]);
  const count=k=>D.nodes.filter(n=>k==='credit'?isArtist(n.id)&&published.has(n.id):n.kind===k).length.toLocaleString(uiLanguage);
@@ -397,6 +409,7 @@ function aboutProject(){
   [['一条线能告诉我们什么？','实线表示两人曾在同一件作品里署名。点开它，能看到谁画了封面、谁写了故事，或谁为哪一首曲子编了曲。箭头从公开提及他人的作者或留下友链的站主出发，指向对方。'],
    ['这里的时间','时间轴从 2000 年到 2015 年，默认累计显示。选一个月份，看看当时已经发表了什么。头像用一张有代表性的图，可能拍摄或绘制于更晚的年份。'],
    ['记录的空白','只在会场分发的漫画、亲手缝制的兽装、已经关闭的个人站，留下的痕迹尤其少。图上记录的是能找到出处的创作与往来。有人只为一件兽人作品供过稿，署名本身无法说明他如何看待自己的身份。']].map(([heading,body])=>'<section><h2>'+T(heading)+'</h2><p>'+T(body)+'</p></section>').join('')+
+  projectContact()+
   '<div class="row">'+(N[route]?'<a class="btn primary" href="#works/'+route+'/2015">'+T('从《Animato sinfonia》开始')+' ↗</a>':'')+'<button class="btn" data-page="notes">'+T('研究札记')+'</button></div></article>'
 }
 function notes(){
