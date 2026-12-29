@@ -338,11 +338,7 @@ function updateArtistWindow(layout=false){
   if(layout)continue;
   const slot=board.stops.get(p.id);
   if(outside){
-   slot.el.replaceChildren();slot.detail=-1;slot.label=''
-  }else if(z<.21&&p.detail>0&&board.level!==mapLevel()){
-   // A rapid zoom-out crosses detail levels before the labels are recomputed.
-   slot.el.innerHTML='<g><circle class="mapDot" r="'+p.r+'" fill="'+p.c+'"/></g>';
-   slot.detail=-1
+   slot.el.innerHTML=parkedDot(p);slot.detail=-1;slot.label=''
   }else{
    slot.el.innerHTML=artistBody(p);slot.detail=p.detail;slot.label=artistLabel(p)
   }
@@ -360,7 +356,7 @@ function refreshArtists(){
    for(const i of view.edges)if(board.model.rails[i].mode==='directed')dirty.add(i)
   }
   if(p.parked){
-   if(view.detail!==-1||el.firstElementChild)el.replaceChildren();
+   if(view.detail!==-1)el.innerHTML=parkedDot(p);
    view.ratio=p.ratio;view.detail=-1;view.label='';continue
   }
   const label=artistLabel(p);
@@ -382,6 +378,7 @@ function refreshArtists(){
 }
 function paintBoard(fixedId=''){
  let ring=$('.world');if(!ring||!board)return;
+ clearTimeout(relabelTimer);
  board.level=mapLevel();
  if(board.model.social)settleBoard(board.nodes,board.model,board.level,fixedId);
  board.labels=arrangeLabels(board.nodes,board.model,board.width,board.height);
@@ -398,21 +395,71 @@ function paintBoard(fixedId=''){
 
  applyCamera()
 }
+// Render large outbound zoom gestures as one lightweight layer. The SVG
+// stays in place for focus and hit testing and takes over again at rest.
+function drawOverview(layer,w,h){
+ let canvas=board.preview;
+ if(!canvas){
+  canvas=board.preview=document.createElement('canvas');
+  canvas.setAttribute('aria-hidden','true');
+  canvas.style.cssText='position:absolute;inset:0;width:100%;height:100%;pointer-events:none';
+  canvas.width=w;canvas.height=h;
+  layer.after(canvas)
+ }
+ const ctx=canvas.getContext('2d');
+ ctx.setTransform(1,0,0,1,0,0);ctx.clearRect(0,0,w,h);
+ const z=camera.z;
+ ctx.setTransform(z,0,0,z,w/2+camera.x,h/2+camera.y);
+ const minX=(-w/2-camera.x)/z-96,maxX=(w/2-camera.x)/z+96,minY=(-h/2-camera.y)/z-96,maxY=(h/2-camera.y)/z+96;
+ for(const r of board.model.rails){
+  const a=board.nodes.get(r.a),b=board.nodes.get(r.b);
+  if(Math.min(a.x,b.x)>maxX||Math.max(a.x,b.x)<minX||Math.min(a.y,b.y)>maxY||Math.max(a.y,b.y)<minY)continue;
+  const dx=b.x-a.x,dy=b.y-a.y,d=Math.max(1,Math.hypot(dx,dy));
+  const bend=(hashText(r.a+r.b)%2?-1:1)*Math.min(32/d,.087);
+  const strong=r.priority||r.step;
+  ctx.lineWidth=(strong?1.9:1.3)/z;
+  ctx.strokeStyle=r.mode==='directed'?'#bd3a62':strong?'#aa765d':'#ac9f94';
+  ctx.globalAlpha=r.distance>600?.34:strong?.88:.68;
+  ctx.beginPath();ctx.moveTo(a.x,a.y);
+  ctx.quadraticCurveTo((a.x+b.x)/2-dy*bend,(a.y+b.y)/2+dx*bend,b.x,b.y);ctx.stroke()
+ }
+ ctx.globalAlpha=1;
+ for(const p of board.nodes.values()){
+  if(p.x<minX||p.x>maxX||p.y<minY||p.y>maxY)continue;
+  const radius=p.r*p.ratio;
+  ctx.beginPath();ctx.arc(p.x,p.y,radius,0,Math.PI*2);ctx.fillStyle=p.c;ctx.fill();
+  if(p.active){
+   ctx.strokeStyle='#f5c054';ctx.lineWidth=3/z;ctx.stroke();
+   const image=board.stops.get(p.id).el.querySelector('image');
+   if(image&&keepSelectedFace){
+    ctx.save();ctx.clip();
+    try{ctx.drawImage(image,p.x-radius,p.y-radius,radius*2,radius*2)}catch{}
+    ctx.restore()
+   }
+  }
+ }
+ if(canvas.hidden)canvas.hidden=false
+}
 // Pan and wheel gestures move the existing SVG layer as a unit. Commit to
 // world coordinates on release or at rest to restore non-scaling strokes.
 let cameraIdle;
 const layerSize=1.5;
 function applyCamera(preview=false){
- let group=$('.world');if(!group||!board)return;
+ const group=board?.world;if(!group?.isConnected)return;
  const svg=group.ownerSVGElement,layer=svg.parentElement,base=board.baseCamera;
  const {width:w,height:h}=board;
  const x=XY(camera.x+w/2),y=XY(camera.y+h/2),k=base?camera.z/base.z:1;
  const dx=base?camera.x-base.x*k:0,dy=base?camera.y-base.y*k:0;
  clearTimeout(cameraIdle);
- if(preview&&base&&board.model.social&&board.nodes.size>100&&k<=6&&
+ const overview=preview&&base&&board.model.social&&board.nodes.size>=180&&camera.z<.69&&camera.z<.77*2**(board.level/5);
+ if(overview){
+  layer.style.opacity='0';layer.style.contain='none';
+  layer.style.transform='translate3d('+dx+'px,'+dy+'px,0) scale('+k+')';
+  drawOverview(layer,w,h)
+ }else if(preview&&base&&k<=6&&
     Math.abs(dx)+w/2<=w*k*layerSize/2&&Math.abs(dy)+h/2<=h*k*layerSize/2){
   layer.style.transform='translate3d('+dx+'px,'+dy+'px,0) scale('+k+')';
-  cameraIdle=setTimeout(()=>{if(layer.isConnected&&layer.style.transform)applyCamera()},180)
+  cameraIdle=setTimeout(()=>{if(layer.isConnected&&layer.style.transform&&!board.interacting)applyCamera()},180)
  }else{
   if(layer.style.transform)layer.style.transform='';
   if(!base||base.x!==camera.x||base.y!==camera.y||base.z!==camera.z){
@@ -420,11 +467,17 @@ function applyCamera(preview=false){
    board.baseCamera={...camera}
   }
  }
- updateArtistWindow();
+ if(!overview&&board.preview&&!board.preview.hidden){
+  board.preview.hidden=true;layer.style.opacity='';layer.style.contain='paint'
+ }
+ // During zoom, keep simple offscreen dots until the final detail level.
+ const relabel=board.model.social&&board.level!==mapLevel();
+ if(!relabel)updateArtistWindow();
  positionAreas();
- let scale=$('.zoomPct'),pct=prettyScale(camera.z);if(scale&&scale.textContent!==pct)scale.textContent=pct;
- if(board.level!==mapLevel()&&board.model.social)scheduleLabels();
- let stage=$('.mapwrap');if(stage)stage.style.backgroundPosition=camera.x+'px '+camera.y+'px'
+ let scale=board.scale,pct=prettyScale(camera.z);if(scale&&scale.textContent!==pct)scale.textContent=pct;
+ if(!board.interacting&&relabel)scheduleLabels();
+ const dots=layer.previousElementSibling;
+ dots.style.transform='translate3d('+(camera.x%25)+'px,'+(camera.y%25)+'px,0)'
 }
 function stopMotion(){if(motion)cancelAnimationFrame(motion);motion=null}
 function flyCamera(next){
@@ -448,12 +501,14 @@ function recenter(animate=true){
  let next={x:-p.x*z,y:-p.y*z,z};
  if(animate)flyCamera(next);else{camera=next;applyCamera()}
 }
-function scaleMap(factor,x=board.width/2,y=board.height/2,preview=false){
- stopMotion();
+function zoomAt(factor,x,y){
  let z=clamp(camera.z*factor,1/65536,65536),t=z/camera.z;
  camera.x=(camera.x-x+board.width/2)*t+x-board.width/2;
  camera.y=(camera.y-y+board.height/2)*t+y-board.height/2;
- camera.z=z;applyCamera(preview)
+ camera.z=z
+}
+function scaleMap(factor,x=board.width/2,y=board.height/2,preview=false){
+ stopMotion();zoomAt(factor,x,y);applyCamera(preview)
 }
 function resetMap(){
  if(!board||!board.nodes.size)return;
@@ -466,7 +521,7 @@ function resetMap(){
 
 function bindPan(stage){
  const pointers=new Map();
- let drag=null,suppress=false;
+ let drag=null,suppress=false,frame=0,changedNode='',box;
  const tip=$('.mapTip');
  let anchoredTip=null;
  // A clipped HTML layer gives the compositor a bounded overscan area.
@@ -474,7 +529,9 @@ function bindPan(stage){
  const margin=(layerSize-1)*50;
  layer.style.cssText='position:absolute;inset:-'+margin+'%;contain:paint;will-change:transform';
  svg.style.cssText='inset:'+margin/layerSize+'%;width:'+100/layerSize+'%;height:'+100/layerSize+'%;overflow:visible';
- svg.before(layer);layer.append(svg);
+ const dots=document.createElement('div');
+ dots.className='mapGrid';
+ svg.before(dots,layer);layer.append(svg);
  function hideTip(){anchoredTip=null;if(tip&&!tip.hidden)tip.hidden=true}
  function showTip(el,e){
   if(!el||!tip||drag||e.pointerType==='touch'||$('#sheet')?.classList.contains('open')){hideTip();return}
@@ -514,64 +571,124 @@ function bindPan(stage){
   tip.style.left=clamp(tx,5,box.width-w-7)+'px';
   tip.style.top=clamp(top,3,box.height-h-7)+'px'
  }
+ // A gesture can pass from one finger to two and back without a new tap.
+ // Only the first press can start a node drag. All subsequent presses pan.
  function pinch(){
-  let a=[...pointers.values()],rect=stage.getBoundingClientRect(),x=(a[0].x+a[1].x)/2-rect.left,y=(a[0].y+a[1].y)/2-rect.top;
-  return {x,y,d:Math.hypot(a[0].x-a[1].x,a[0].y-a[1].y)}
+  const [a,b]=pointers.values();
+  return {x:(a.x+b.x)/2-box.left,y:(a.y+b.y)/2-box.top,d:Math.max(1,Math.hypot(a.x-b.x,a.y-b.y))}
+ }
+ function moveNode(){
+  const {point,dx,dy}=drag;
+  const p=board.nodes.get(point.id);
+  if(!p)return;
+  let x=point.x+dx/camera.z,y=point.y+dy/camera.z;
+  if(board.model.social)({x,y}=constrainArtist(p,x,y));
+  if(p.x===x&&p.y===y)return;
+  const l=board.labels.get(p.id);
+  if(l){l.x+=x-p.x;l.y+=y-p.y}
+  p.x=x;p.y=y;changedNode=p.id;
+  movedNodes.set(state.view+'-'+p.id,[x-p.origin[0],y-p.origin[1]]);
+  const view=board.stops.get(p.id);
+  view.el.setAttribute('transform','translate('+XY(x)+' '+XY(y)+')');
+  view.x=x;view.y=y;
+  for(const i of view.edges)moveWire(i)
+ }
+ function renderFrame(){
+  frame=0;
+  if(!stage.isConnected||!board)return;
+  if(drag?.point&&drag.moving)moveNode();
+  else applyCamera(true)
+ }
+ function queueFrame(){if(!frame)frame=requestAnimationFrame(renderFrame)}
+ function flush(){
+  if(!frame)return;
+  cancelAnimationFrame(frame);renderFrame()
  }
  stage.onwheel=e=>{
-  if(!board)return;e.preventDefault();hideTip();
-  let box=stage.getBoundingClientRect();
-  scaleMap(Math.exp(-clamp(e.deltaY,-180,180)*.0016),e.clientX-box.left,e.clientY-box.top,true)
+  if(!board)return;
+  e.preventDefault();
+  if(drag)return;
+  stopMotion();hideTip();clearTimeout(relabelTimer);clearTimeout(cameraIdle);
+  const r=board.wheelBox??=stage.getBoundingClientRect();
+  zoomAt(Math.exp(-clamp(e.deltaY,-180,180)*.0016),e.clientX-r.left,e.clientY-r.top);
+  queueFrame()
  };
+ function capture(id){
+  try{stage.setPointerCapture(id)}catch{} // The pointer can already be up.
+ }
+ function startMoving(){
+  clearTimeout(relabelTimer);clearTimeout(cameraIdle);
+  board.interacting=true;suppress=true;
+  stage.style.cursor='grabbing';
+  for(const id of pointers.keys())capture(id)
+ }
+ stage.ondragstart=e=>e.preventDefault();
  stage.onpointerdown=e=>{
-  if(e.button!==0&&e.button!==1)return;
-  pause();stopMotion();hideTip();suppress=false;
+  if(!board||e.button!==0&&e.button!==1)return;
+  flush();pause();stopMotion();hideTip();
   pointers.set(e.pointerId,{x:e.clientX,y:e.clientY});
-  let key=e.target.closest('[data-node]')?.dataset.node,pose=key&&board?.nodes.get(key);
-  if(pointers.size===2){drag={pinch:pinch(),moving:true};suppress=true;stage.setPointerCapture(e.pointerId);return}
-  drag={id:e.pointerId,point:pose&&!e.shiftKey&&e.button===0?{...pose}:null,x:e.clientX,y:e.clientY,cx:camera.x,cy:camera.y,moving:false}
+  if(pointers.size>1){
+   startMoving();drag={pinch:pinch(),moving:true};return
+  }
+  suppress=false;box=stage.getBoundingClientRect();
+  const target=e.target.closest('[data-node],[data-proof]');
+  const key=dragNodes&&!e.shiftKey&&e.button===0&&target?.dataset.node;
+  const pose=key&&board.nodes.get(key);
+  drag={id:e.pointerId,point:pose&&{id:key,x:pose.x,y:pose.y},x:e.clientX,y:e.clientY,
+        cx:camera.x,cy:camera.y,moving:false,threshold:e.pointerType==='touch'?7:4,
+        tap:e.pointerType==='touch'&&target,start:e.timeStamp}
  };
- stage.onpointermove=e=>{
-  if(!pointers.has(e.pointerId)||!drag){showTip(e.target.closest('[data-node],[data-proof]'),e);return}
-  pointers.set(e.pointerId,{x:e.clientX,y:e.clientY});
-  if(drag.pinch&&pointers.size>=2){
-   let curr=pinch(),last=drag.pinch;
+ function track(e){
+  const pos=pointers.get(e.pointerId);
+  if(pos.x===e.clientX&&pos.y===e.clientY)return;
+  pos.x=e.clientX;pos.y=e.clientY;
+  if(drag.pinch){
+   const curr=pinch(),last=drag.pinch;
    camera.x+=curr.x-last.x;camera.y+=curr.y-last.y;
-   scaleMap(curr.d/Math.max(1,last.d),curr.x,curr.y,true);
-   drag.pinch=curr;return
-  }
-  if(drag.id!==e.pointerId)return;
-  let dx=e.clientX-drag.x,dy=e.clientY-drag.y;
-  if(!drag.moving&&Math.hypot(dx,dy)<5)return;
-  if(!drag.moving){
-   stage.setPointerCapture(e.pointerId);stage.style.cursor='grabbing';
-   clearTimeout(relabelTimer);drag.moving=true;suppress=true
-  }
-  if(drag.point){
-   let p=board.nodes.get(drag.point.id);
-   if(!p)return;
-   let l=board.labels.get(p.id),x=drag.point.x+dx/camera.z,y=drag.point.y+dy/camera.z;
-   if(board.model.social)({x,y}=constrainArtist(p,x,y));
-   if(p.x===x&&p.y===y)return;
-   if(l){l.x+=x-p.x;l.y+=y-p.y}
-   p.x=x;p.y=y;movedNodes.set(state.view+'-'+p.id,[p.x-p.origin[0],p.y-p.origin[1]]);
-   const view=board.stops.get(p.id);
-   view.el.setAttribute('transform','translate('+XY(x)+' '+XY(y)+')');
-   view.x=x;view.y=y;
-   for(const i of view.edges)moveWire(i)
+   zoomAt(curr.d/last.d,curr.x,curr.y);
+   drag.pinch=curr
   }else{
-   camera.x=drag.cx+dx;camera.y=drag.cy+dy;applyCamera(true)
+   const dx=pos.x-drag.x,dy=pos.y-drag.y;
+   if(!drag.moving){
+    if(dx*dx+dy*dy<drag.threshold**2)return;
+    startMoving();drag.moving=true
+   }
+   if(drag.point){drag.dx=dx;drag.dy=dy}
+   else{camera.x=drag.cx+dx;camera.y=drag.cy+dy}
   }
+  queueFrame()
+ }
+ stage.onpointermove=e=>{
+  if(pointers.has(e.pointerId)&&drag)track(e);
+  else if(!drag)showTip(e.target.closest('[data-node],[data-proof]'),e)
  };
- const done=e=>{
+ function done(e){
   if(!pointers.has(e.pointerId))return;
+  if(e.type==='pointerup')track(e);
+  else suppress=true;
   pointers.delete(e.pointerId);
-  if(drag?.moving&&drag?.point){paintBoard(drag.point.id)}
-  else if(drag?.moving)applyCamera();
-  stage.style.cursor='';drag=null;
-  if(stage.hasPointerCapture(e.pointerId))stage.releasePointerCapture(e.pointerId)
- };
- stage.onpointerup=stage.onpointercancel=stage.onlostpointercapture=done;
+  if(pointers.size){
+   if(pointers.size>1)drag={pinch:pinch(),moving:true};
+   else{
+    const [id,pos]=pointers.entries().next().value;
+    drag={id,...pos,cx:camera.x,cy:camera.y,moving:true}
+   }
+   return
+  }
+  if(frame){cancelAnimationFrame(frame);frame=0;if(drag.point&&drag.moving)moveNode()}
+  const tap=!suppress&&e.timeStamp-drag.start<600&&drag.tap;
+  board.interacting=false;
+  if(changedNode)paintBoard(changedNode);
+  else if(drag.moving)applyCamera();
+  changedNode='';stage.style.cursor='';drag=null;
+  // Chrome can omit the native click when a tap follows a swipe immediately.
+  if(tap?.isConnected)tap.dispatchEvent(new MouseEvent('click',{bubbles:true,cancelable:true}))
+ }
+ stage.addEventListener('touchend',e=>{if(e.cancelable)e.preventDefault()},{passive:false});
+ stage.onpointerup=stage.onpointercancel=done;
+ // A touch starts with implicit capture on the SVG child. Its loss bubbles
+ // here as capture transfers to the stage. Only loss by the stage ends input.
+ stage.onlostpointercapture=e=>{if(e.target===stage)done(e)};
  stage.onpointerleave=hideTip;
  stage.addEventListener('click',e=>{
   hideTip();
@@ -604,13 +721,20 @@ function bindPan(stage){
 function drawMap(m,es,preserve=false){
  let stage=$('.mapwrap');if(!stage)return;
  stopMotion();
+ if(board?.preview){
+  board.preview.remove();
+  const layer=stage.querySelector('#chart').parentElement;
+  layer.style.opacity='';layer.style.contain='paint'
+ }
  board=makeBoard(m,stage.clientWidth,stage.clientHeight);
+ board.world=stage.querySelector('.world');board.scale=$('.zoomPct');
  if(!preserve){
   camera={x:0,y:0,z:1};
   if(innerWidth<850)camera.z=.85;
   if(m.path.length&&m.path.length>6&&innerWidth>=1160)camera.z=.86;
   if(m.social&&m.root&&m.points.has(m.root))recenter(false);
-  else if(m.metro&&innerWidth<900&&state.focus===m.root&&m.points.size>2&&!m.path.length){
+  else if(m.metro&&state.focus===m.root&&m.points.size>2&&!m.path.length&&
+     (innerWidth<900||board.width/2+board.nodes.get(m.root)?.x<80)){
    // Start a narrow display near the beginning of the main line. Leave the
    // explicit return control centered on the chosen stop.
    let start=board.nodes.get(m.root);

@@ -17,7 +17,7 @@ function outlineFor(id,role){
 function explicitRoles(r){
  let s=r.label||'',list=[];
  if(/音乐|作词|编曲|演唱|混音|主唱|和声|作曲|演奏|歌唱|乐曲|作編曲|调声|音频母带|补词|译词|填词|声源提供|声源（本版|声库发布|原音设定|(?:UST|MIDI) 工程/.test(s))list.push('音乐');
- if(/插画|插图|画师|图像|绘画|绘制|绘图|壁纸|背景图|图画|原画|绘本|角色设定图|角色设计|上色|贺图|卷首彩页|^封面$/.test(s))list.push('图像');
+ if(/插画|插图|画师|图像|绘画|绘制|绘图|壁纸|背景图|图画|原画|绘本|角色设定图|角色设计|线稿|社团目录图|上色|贺图|卷首彩页|^封面$/.test(s))list.push('图像');
  if(/^游戏(?:$|制作|数据|谱面)|プログラム|程序|角色制作|场景制作|RPG 制作|谱面制作/.test(s))list.push('游戏');
  if(/漫画/.test(s)||(/编绘/.test(s)&&/漫画/.test(N[r.b]?.media||'')))list.push('漫画');
  if(/小说|短篇文字|脚本|编剧|故事原作|续写.*对白|界面翻译|中文翻译/.test(s))list.push('文字');
@@ -135,6 +135,7 @@ function creatorRadius(p){
  return Math.round((14+46*Math.pow(share,1.55))*10)/10
 }
 let showTranslations=true,keepSelectedFace=true;
+let dragNodes=preference('atlas-drag-nodes','0')==='1';
 try{
  showTranslations=localStorage.getItem('atlas-net-names')!=='0';
  keepSelectedFace=localStorage.getItem('atlas-selected-face')!=='0'
@@ -144,12 +145,18 @@ function networkName(id,max=17){
  return [...t].length>max?[...t].slice(0,max).join('')+'…':t
 }
 function networkOptions(){
- if(state.view!=='net')return '';
- const row=(key,label,enabled,desc)=>'<button class="mapSwitch" type="button" role="switch" data-act="'+key+'" aria-checked="'+enabled+'" aria-label="' +T(label)+'" title="'+desc+'"><span>' +T(label)+'</span><i aria-hidden="true"></i></button>';
- return '<div class="networkOptions" role="group" aria-label="'+T('关系网显示')+'">'+
+ const row=(key,label,enabled,desc)=>'<button class="mapSwitch" type="button" role="switch" data-act="'+key+'" aria-checked="'+enabled+'" aria-label="'+esc(label)+'" title="'+esc(desc)+'"><span>'+esc(label)+'</span><i aria-hidden="true"></i></button>';
+ const network=state.view==='net';
+ return '<div class="networkOptions" role="group" aria-label="'+(network?T('关系网显示'):T('地铁线'))+'">'+(network?
  row('netNames',T('显示译名'),showTranslations,T('切换建议译名和原署名，悬停可同时查看'))+
  row('sizeNodes',T('节点大小'),sizeNodes,T('按{0}调整大小，可在筛选中更换依据',T(sizeMetrics[sizeMetric])))+
- row('selectedFace',T('选中头像常显'),keepSelectedFace,T('始终显示选中头像，缩小时仍显示。没有头像时保留首字。'))+'</div>'
+ row('selectedFace',T('选中头像常显'),keepSelectedFace,T('始终显示选中头像，缩小时仍显示。没有头像时保留首字。')):'')+
+ row('dragNodes',T('拖动节点'),dragNodes,T('开启后可单独移动节点。关闭时，从节点或空白处拖动都能平移画布。'))+'</div>'
+}
+function toggleDragNodes(){
+ dragNodes=!dragNodes;
+ savePreference('atlas-drag-nodes',dragNodes?'1':'0');
+ $('[data-act=dragNodes]').setAttribute('aria-checked',String(dragNodes))
 }
 function setNetNames(value){
  showTranslations=value;
@@ -246,7 +253,20 @@ function constrainArtist(p,x,y){
 function settleBoard(nodes,model,level,fixedId=''){
  if(!model.social)return;
  const key=String(sizeNodes)+sizeMetric+'|'+state.pins.join('|');
- if(!fixedId&&packedBoards.get(nodes)?.key===key)return;
+ const packed=packedBoards.get(nodes);
+ if(packed?.key===key){
+  if(!fixedId)return;
+  // constrainArtist already found an open spot. Only its old and new cells
+  // can change. Repacking everyone would move unrelated nodes on release.
+  const p=nodes.get(fixedId),next=artistCellKey(p.x,p.y);
+  if(next!==p.cell){
+   const old=packed.grid.get(p.cell);
+   old.splice(old.indexOf(p),1);
+   if(!old.length)packed.grid.delete(p.cell);
+   insertArtist(packed.grid,p);p.cell=next
+  }
+  return
+ }
  const rows=[...nodes.values()];
  for(const p of rows){
   const delta=movedNodes.get(state.view+'-'+p.id);
@@ -282,7 +302,7 @@ function settleBoard(nodes,model,level,fixedId=''){
  rows.sort((a,b)=>Number(b.active)-Number(a.active)||a.flex-b.flex);
  for(const p of rows){
   const pt=openArtistPoint(grid,p,p.x,p.y);
-  p.x=pt.x;p.y=pt.y;insertArtist(grid,p)
+  p.x=pt.x;p.y=pt.y;insertArtist(grid,p);p.cell=artistCellKey(p.x,p.y)
  }
  packedBoards.set(nodes,{key,grid})
 }
@@ -464,7 +484,7 @@ let relabelTimer;
 function mapLevel(){return Math.round(Math.log2(camera.z)*5)}
 function scheduleLabels(){
  clearTimeout(relabelTimer);
- relabelTimer=setTimeout(()=>{if(board&&board.level!==mapLevel()&&state.page==='net'&&!$('.mapwrap')?.classList.contains('dragging'))paintBoard()},110)
+ relabelTimer=setTimeout(()=>{if(board?.model.social&&!board.interacting&&board.level!==mapLevel()&&state.page==='net')paintBoard()},110)
 }
 // Label coordinates are in text pixels. Index footprints once instead of scanning the map per word.
 function labelIndex(){
@@ -575,10 +595,13 @@ function artistBody(p){
  text=artistLabel(p);
  return '<g transform="scale('+scale+')">'+core+'</g>'+text
 }
+function parkedDot(p){
+ return '<circle r="'+p.r+'" fill="'+p.c+'"/>'
+}
 function artistStop(p){
  let id=p.id,focus=p.active,stats=p.stats,c=p.c;
  let cl='stop person credit'+(focus?' selected':'')+(p.onPath?' onRoute':'');
- return '<g class="'+cl+'" data-node="'+esc(id)+'" data-category="'+esc(stats.main.join(' / '))+'" tabindex="0" role="button" aria-label="'+esc(artistNames(id)+' · '+stats.main.map(k=>T(k)).join(' / '))+'" style="--point:'+c+'" transform="translate('+XY(p.x)+' '+XY(p.y)+')">' + (p.parked?'':artistBody(p))+'</g>'
+ return '<g class="'+cl+'" data-node="'+esc(id)+'" data-category="'+esc(stats.main.join(' / '))+'" tabindex="0" role="button" aria-label="'+esc(artistNames(id)+' · '+stats.main.map(k=>T(k)).join(' / '))+'" style="--point:'+c+'" transform="translate('+XY(p.x)+' '+XY(p.y)+')">' + (p.parked?parkedDot(p):artistBody(p))+'</g>'
 }
 function socialWireGeometry(r,a,b){
  let dx=b.x-a.x,dy=b.y-a.y,d=Math.max(1,Math.hypot(dx,dy));
@@ -621,19 +644,39 @@ function foldKey(){
  try{localStorage.setItem('atlas-key-collapsed',keyCollapsed?'1':'0')}catch{}
  keyPanel(board?.model);$('.keyFold')?.focus({preventScroll:true})
 }
+// The key and guide read the same samples in the same order, including filtered views.
+const legendConnections=[
+ ['shared','共同署名','两人列在同一件作品的名单里。点线看作品和各自分工。'],
+ ['repeat','多次共同署名','能核对两件或更多作品。'],
+ ['directed','提及与友链','由发言者指向被提及者，或从留有链接的站主指向目标站主。两边都存有指向对方的链接时标为互链。'],
+ ['occasion','同场书目','可在筛选里开启，指不同作品列于同一场次。']
+];
+function legendFields(m){
+ const fields=new Set([...m.points.values()].flatMap(t=>t.stats.main));
+ const samples=Object.entries(specialties).filter(([k])=>fields.has(k))
+  .map(([k,color])=>[k==='待细分'?'其他':k,color,'fieldDot']);
+ samples.push(['边缘',edgeOutline,'legendRing'],['待细分','#ffffff','legendRing whiteRing']);
+ return samples.map(([label,color,style])=>'<span class="legendItem"><i aria-hidden="true" class="'+style+'" style="--t:'+color+'"></i>'+esc(T(label))+'</span>').join('')
+}
+function legendLine(mode,label){
+ return '<span class="legendItem"><i aria-hidden="true" class="lineSample '+mode+'"></i>'+esc(T(label))+'</span>'
+}
 function socialLegend(m){
- let fields=new Set([...m.points.values()].flatMap(t=>t.stats.main));
- return '<button class="categoryLegend" data-act="legend" title="'+T('查看头像描边与连线含义')+'">'+Object.keys(specialties).filter(k=>fields.has(k)).map(k=>'<span><i style="--t:'+specialties[k]+'"></i>'+T(k==='待细分'?'其他':k)+'</span>').join('')+
- '<span><i class="legendRing" style="--t:#747680"></i>'+T('边缘')+'</span><span><i class="legendRing whiteRing" style="--t:#fff"></i>'+T('待细分')+'</span></button>'+
- '<button data-act="legend" class="lineLegend" aria-label="'+T('连线图例')+'"><span><i></i>'+T('共同署名')+'</span><span><b>→</b>'+T('提及与友链')+'</span></button>'
+ return '<button type="button" class="categoryLegend" data-act="legend" title="'+T('查看头像描边与连线含义')+'">'+legendFields(m)+'</button>'+
+ '<button type="button" data-act="legend" class="lineLegend" aria-label="'+T('连线图例')+'">'+legendConnections.map(([mode,label])=>legendLine(mode,label)).join('')+'</button>'
 }
 function artistLegend(){
- modal(T('头像与连线'),'<h3>'+T('头像轮廓')+'</h3><p>'+T('白边表示尚未细分。灰边表示目前按兽人项目中的具体贡献收录，节点靠近网络外围。彩边取当前范围内作品最多的创作类别，并列时分色。节点内的首字、缩小后的色点仍标示创作类别。点击档案里的「按作品核对」可查看明细。')+'</p><div class="fieldRow">'+Object.entries(specialties).map(([label,color])=>'<span class="fieldChip"><i style="--field:'+color+'"></i>' +T(label)+'</span>').join('')+'</div><p class="hint">'+T('有署名图、个人站图标或插画横幅时优先显示。首字表示代表图待核。可在右侧切换建议译名和原署名。悬停头像可查看两种写法。')+'</p>'+
- '<h3>'+T('节点大小')+'</h3><p>'+T('打开开关，头像会随时间和筛选条件变化。连接人数按相邻创作者去重，作品数按有个人署名的作品去重。两项默认各占一半，数量越大，继续增加时尺寸变化越小。可在筛选中单选一项。')+'</p><h3>'+T('选中头像常显')+'</h3><p>'+T('缩小后，较小的头像简化为分类色点。打开此项可在任意比例下保留当前选中者的头像，缺图时保留首字。切换选中者时跟随移动。')+'</p>'+
-  '<div class="meaning"><div><i></i>'+T('共同署名')+'</div><p>'+T('两人列在同一件作品的名单里。点线看作品和各自分工。')+'</p><div><i class="twice"></i>'+T('多次共同署名')+'</div><p>'+T('能核对两件或更多作品。')+'</p><div><b>→</b>'+T('公开提及或站主友链')+'</div><p>'+T('由发言者指向被提及者，或从留有链接的站主指向目标站主。两边都存有指向对方的链接时标为互链。')+'</p><div><i class="sameEvent"></i>'+T('同场书目')+'</div><p>'+T('可在筛选里开启，指不同作品列于同一场次。')+'</p></div>'+
- '<p class="hint">'+T('总览优先保留能连起各组的关系。点头像，再点「相关创作者」展开全部可核查的联系人。')+'</p>')
+ const fields=legendFields(board.model);
+ const rows=legendConnections.map(([mode,label,detail])=>'<div>'+legendLine(mode,label)+'<p>'+esc(T(detail))+'</p></div>').join('');
+ modal(T('头像与连线'),'<div class="legendGuide"><section><h3>'+T('头像轮廓')+'</h3><div class="guideFields">'+fields+'</div>'+
+  '<p>'+T('彩边表示当前作品数最多的创作类别，并列时分色。只见署名、分工未明的色点归入「其他」。在档案中点「按作品核对」可查看分工。')+'</p>'+
+  '<p>'+T('灰边「边缘」表示按兽人项目中的具体贡献收录，节点靠近外围。白边「待细分」表示尚未划分收录类别。')+'</p>'+
+  '<p class="hint">'+T('有署名图、个人站图标或插画横幅时优先显示。首字表示代表图待核。可在右侧切换建议译名和原署名。悬停头像可查看两种写法。')+'</p></section>'+
+  '<section><h3>'+T('连线图例')+'</h3><div class="guideLines">'+rows+'</div>'+
+  '<p class="hint">'+T('总览优先保留能连起各组的关系。点头像，再点「相关创作者」展开全部可核查的联系人。')+'</p></section>'+
+  '<section><h3>'+T('节点大小')+'</h3><p>'+T('打开开关，头像会随时间和筛选条件变化。连接人数按相邻创作者去重，作品数按有个人署名的作品去重。两项默认各占一半，数量越大，继续增加时尺寸变化越小。可在筛选中单选一项。')+'</p>'+
+  '<h3>'+T('选中头像常显')+'</h3><p>'+T('缩小后，较小的头像简化为分类色点。打开此项可在任意比例下保留当前选中者的头像，缺图时保留首字。切换选中者时跟随移动。')+'</p></section></div>')
 }
-
 
 function ensureArtistInView(){
  let p=board?.nodes.get(model.root);if(!p)return;
@@ -700,7 +743,7 @@ function measureArea(r){
 function positionAreas(){
  if(!board?.areaPins)return;
  let show=camera.z<=.19&&board.width>0;
- board.areaPins.hidden=!show;
+ if(board.areaPins.hidden===show)board.areaPins.hidden=!show;
  if(!show)return;
  for(let r of board.areas.values()){
   if(!r.el)continue;
@@ -709,7 +752,8 @@ function positionAreas(){
   const x=board.width/2+camera.x+r.x*camera.z;
   const y=board.height/2+camera.y+Math.min(r.y*camera.z-29,r.caption*camera.z-20);
   r.el.style.transform='translate3d('+Math.round(x)+'px,'+Math.round(y)+'px,0) translate(-50%,-50%)';
-  r.el.hidden=x<0||x>board.width||y<8||y>=board.height-5
+  const hidden=x<0||x>board.width||y<8||y>=board.height-5;
+  if(r.el.hidden!==hidden)r.el.hidden=hidden
  }
 }
 function visitGroup(group){

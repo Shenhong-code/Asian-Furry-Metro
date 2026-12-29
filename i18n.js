@@ -38,6 +38,12 @@ function readNames(){
  localNames=localeColumn<0?hansNames:Object.fromEntries(D.nodes.map(n=>[n.id,atlasTexts.names[n.id]?.[localeColumn]||n.label]));
  buildIndex()
 }
+let searchSizeObserver;
+function fitSearchHint(){
+ const field=document.getElementById('search');
+ const wide=field.clientWidth>=(uiLanguage==='en'?245:208);
+ field.placeholder=T(wide?'查署名、作品、旧站、年份…':'搜索')
+}
 function applyLocale(){
  document.documentElement.lang=uiLanguage;
  const brand=T('亚洲兽圈创作史');
@@ -45,16 +51,21 @@ function applyLocale(){
  $('.brand').setAttribute('aria-label',T('首页'));
  $('.brand span').firstChild.nodeValue=brand;
  $('.brand small').textContent=uiLanguage==='en'?'ASIAN FURRY HISTORY':'KEMONO ATLAS';
+ $('.homeProgress').textContent=T('持续更新中');
  $('nav').setAttribute('aria-label',T('栏目'));
  for(const [k,v] of Object.entries({net:'关系探索',about:'关于项目',archive:'旧站档案',notes:'研究札记'})){
   $('nav [data-page="'+k+'"]').textContent=T(v)
  }
- $('#search').placeholder=T('查署名、作品、旧站、年份…');
  $('#search').setAttribute('aria-label',T('搜索全库'));
  $('#langSwitch span').textContent=locales[uiLanguage][1];
  for(const [selector,label] of [['#langSwitch','语言与建议译名'],['#displaySettings','显示设置']]){
   const button=$(selector);
   button.title=T(label);button.setAttribute('aria-label',button.title)
+ }
+ fitSearchHint();
+ if(!searchSizeObserver&&typeof ResizeObserver!=='undefined'){
+  searchSizeObserver=new ResizeObserver(fitSearchHint);
+  searchSizeObserver.observe($('#search'))
  }
 }
 function languages(){

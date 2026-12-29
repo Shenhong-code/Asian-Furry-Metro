@@ -57,18 +57,32 @@ function editionsFor(id){
   }
  }
  if(!byArtwork.has(id)||!allowed(id))return [];
- return byArtwork.get(id).filter(a=>!a.date||within(a.date)).sort((a,b)=>(b.date||'').localeCompare(a.date||''))
+ return byArtwork.get(id).filter(a=>!a.date||within(a.date)).sort((a,b)=>Number(!!b.manual)-Number(!!a.manual)||(b.date||'').localeCompare(a.date||''))
 }
+function artworkImage(art,lazy=false){
+ const alt=esc(title(art.work)+' · '+T(art.role));
+ if(art.region){
+  const [x,y,w,h]=art.region;
+  return '<svg class="archiveView" role="img" aria-label="'+alt+'" viewBox="'+[x,y,w,h].join(' ')+'" width="'+w+'" height="'+h+'" overflow="hidden">'+
+   '<image href="./cover/'+imageFile(art)+'" width="'+art.width+'" height="'+art.height+'"/></svg>'
+ }
+ return '<img loading="'+(lazy?'lazy':'eager')+'" decoding="async" src="./cover/'+imageFile(art)+'" alt="'+alt+'" width="'+art.width+'" height="'+art.height+'">'
+}
+const documentArt=art=>['原站题名页','原站发行预告表'].includes(art.role);
 function jacket(art,size='small',jump=false){
- const k=art.work,w=N[k],caption=[title(k),T(art.version),art.date||w.date].filter(Boolean).join(' · ');
- const label=T(jump?T('打开作品《{0}》'):art.role==='作品预览'?T('放大作品预览《{0}》'):T('放大封面《{0}》'),title(k))+T(art.version||'');
+ const k=art.work,w=N[k],caption=[title(k),T(art.role),T(art.version),art.date||w.date].filter(Boolean).join(' · ');
+ const label=jump?T('打开作品《{0}》',title(k)):[T('放大'),caption].join(' · ');
  const target=jump?'data-jump="'+esc(k)+'"':'data-cover="'+esc(art.key)+'"';
+ if(size==='small'&&documentArt(art)){
+  return '<button type="button" '+target+' class="sourceTitle" aria-label="'+esc(label)+'" title="'+esc(caption)+'">'+esc(T(art.role))+' ↗</button>'
+ }
  return '<button type="button" '+target+' class="jacket '+size+(blurredCover(k)?' coverBlur':'')+'" aria-label="'+esc(label)+'" title="'+esc(caption)+'">'+
-  '<img loading="'+(size==='small'?'lazy':'eager')+'" decoding="async" src="./cover/'+imageFile(art)+'" alt="'+esc(title(k)+' · '+T(art.role))+'" width="'+art.width+'" height="'+art.height+'">'+
+  artworkImage(art,size==='small')+
   (size==='pick'?nsfw(k):'')+'</button>'
 }
 function contributionCover(credit){
  const covers=editionsFor(credit.key);
+ if(covers[0]?.manual)return covers[0];
  if(credit.key==='m07-w-fate'&&credit.date===N[credit.key].date){
   return covers.find(c=>!c.date)||covers[0]
  }
@@ -77,7 +91,7 @@ function contributionCover(credit){
 function coverPanel(c){
  if(c.actor){
   const ids=[...new Set([...c.picks.map(x=>x.work).reverse(),...c.works.map(r=>r.key).reverse()])];
-  const pictures=ids.map(id=>contributionCover(c.works.find(r=>r.key===id))).filter(Boolean).slice(0,3);
+  const pictures=ids.map(id=>contributionCover(c.works.find(r=>r.key===id))).filter(art=>art&&!documentArt(art)).slice(0,3);
   if(!pictures.length)return banners(c);
   return '<div class="artPicks" aria-label="'+T('代表作品')+'">'+pictures.map(art=>jacket(art,'pick',true)).join('')+'</div>'
  }
@@ -85,19 +99,24 @@ function coverPanel(c){
  if(!editions.length)return banners(c);
  const art=editions[0];
  return '<div class="artStand">'+jacket(art,'primaryArt')+
-   '<div class="artCaption">'+nsfw(c.id)+esc(T(art.version||art.role))+'<button class="textlink" data-cover="'+esc(art.key)+'">'+T('放大')+' ↗</button></div>'+
+   '<div class="artCaption">'+nsfw(c.id)+esc([T(art.version),T(art.role)].filter(Boolean).join(' · '))+'<button class="textlink" data-cover="'+esc(art.key)+'">'+T('放大')+' ↗</button></div>'+
    (editions.length>1?'<div class="artVersions">'+editions.slice(1).map(old=>'<div>'+jacket(old,'edition')+'<small>'+esc(T(old.version||old.role))+'</small></div>').join('')+'</div>':'')+'</div>'
+}
+function imageSource(art){
+ if(art.manual)return art.url?out(art.url,T('图片来源')):'';
+ return documentArt(art)||art.role==='题名页'?'':out(art.url,T('原图'))
 }
 function showCover(key){
  const art=D.covers?.[key];
  if(!art||!editionsFor(art.work).includes(art))return;
  const k=art.work,rest=editionsFor(k).filter(a=>a!==art);
  const stamp=[T(art.role),T(art.version),dateText(art.date||N[k].date)].filter(Boolean);
- modal(title(k),'<figure class="artPreview'+(blurredCover(k)?' coverBlur':'')+'"><img src="./cover/'+imageFile(art)+'" alt="'+esc(title(k)+' · '+T(art.role))+'">'+
+ const dims=art.region?art.region.slice(2):[art.width,art.height];
+ modal(title(k),'<figure class="artPreview'+(blurredCover(k)?' coverBlur':'')+'">'+artworkImage(art)+
  '<figcaption>'+nsfw(k)+stamp.map(esc).join(' · ')+'</figcaption></figure>'+
  '<div class="routebar">'+rest.map(other=>'<button class="chip" data-cover="'+esc(other.key)+'">'+esc(T(other.version||other.role))+'</button>').join('')+
-  (state.focus!==k?goLink(k,T('作品档案'),'chip'):'')+out(art.url,T('原图'))+'</div>'+
- '<p class="hint">'+esc(T(art.loc))+' · '+art.width+' × '+art.height+'</p>'+src(art.ref,true))
+  (state.focus!==k?goLink(k,T('作品档案'),'chip'):'')+imageSource(art)+'</div>'+
+ '<p class="hint">'+(art.manual?'':esc(T(art.loc))+' · ')+dims.join(' × ')+'</p>'+src(art.ref,true))
 }
 // A date can contain several credited works, a biography update, or both.
 // Only the filtered profile rows participate, including when the map shows a single month.
@@ -311,7 +330,7 @@ function profileAction(act){
   modal(T('联系记录'),'<p>'+T('截至所选时点，未核实可用的联系渠道。')+'</p><p class="hint">'+T('作者在这段时间公开的主页如下。过往的邮箱与留言地址只用于史料核查。')+'</p>'+c.home.map(x=>src(x.ref)).join(''))
  }else if(act==='portrait'){
   let a=portraitFor(id);
-  modal(''+T('头像出处')+' · '+title(id),a?'<div class="row"><img src="./portrait/'+imageFile(a)+'" width="144" alt="'+T('代表头像')+'"><div><p>'+esc(T(a.caption))+'</p>'+out(a.url,T('原图'))+'</div></div><p class="hint">'+T('固定代表图，供不同年份辨认署名。')+'</p>'+src(a.ref,true):'<p>'+T('暂用署名首字。作者自选形象仍待核实。')+'</p>')
+  modal(''+T('头像出处')+' · '+title(id),a?'<div class="row"><img src="./portrait/'+imageFile(a)+'" width="144" alt="'+T('代表头像')+'"><div><p>'+esc(T(a.caption))+'</p>' +imageSource(a)+'</div></div><p class="hint">'+T('固定代表图，供不同年份辨认署名。')+'</p>'+src(a.ref,true):'<p>'+T('暂用署名首字。作者自选形象仍待核实。')+'</p>')
  }else return false;
  return true
 }

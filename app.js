@@ -457,6 +457,7 @@ function invoke(a){
  if(a==='netNames')return toggleNetNames();
  if(a==='sizeNodes')return toggleSizing();
  if(a==='selectedFace')return toggleSelectedFace();
+ if(a==='dragNodes')return toggleDragNodes();
  if(a==='legend')return artistLegend();
  if(a==='foldKey')return foldKey();
  if(a==='contacts')return showContacts();
@@ -491,7 +492,7 @@ function invoke(a){
   navigator.clipboard.writeText(u).then(()=>{closeModal();toast(T('已复制本地观察链接'))}).catch(()=>modal(T('复制本地链接'),'<input class="input" value="'+esc(u)+'">'));return
  }
  if(a==='export')return exportData();
- if(a==='help')return modal(T('如何读图'),'<p>'+T('按住空白处拖动画布，拖拽节点调整位置。用滚轮缩放。右下角的准星回到选中节点，点百分比可适配全图。')+'</p><p class="block">'+T('关系网只画创作者。实线连接共同署名者，箭头指向被提及者和友链的目标站主。地铁线以创作者为线、作品为站，支线溯到合作者。点击线段查看原始署名。')+'</p><p>'+T('点节点打开档案。底部时间轴可以拖动、滚轮缩放和按月观察。点击图钉切换自动隐藏。使用 Tab 和回车键也可选择节点。')+'</p>');
+ if(a==='help')return modal(T('如何读图'),'<p>'+T('拖动画布可平移，双指或滚轮可缩放。打开右侧「拖动节点」可单独移动节点。点右下角准星回到选中节点，点百分比查看全图。')+'</p><p class="block">'+T('关系网只画创作者。实线连接共同署名者，箭头指向被提及者和友链的目标站主。地铁线以创作者为线、作品为站，支线溯到合作者。点击线段查看原始署名。')+'</p><p>'+T('点节点打开档案。底部时间轴可以拖动、滚轮缩放和按月观察。点击图钉切换自动隐藏。使用 Tab 和回车键也可选择节点。')+'</p>');
  if(a==='find'){
   let from=lookup($('#from').value),to=lookup($('#to').value);
   if(!from||!to||from===to){$('#error').textContent=T('请选择两个不同的唯一署名或编号。');return}
@@ -586,8 +587,10 @@ function validState(o){
   (o.adult||!isNsfw(o.focus))&&(!o.anchor||Object.hasOwn(N,o.anchor))
 }
 let requestedArea='';
-// Keep links from before the duplicate C89 credit was identified.
+// Preserve links to earlier bylines after matching their public accounts.
 function creditedId(id){
+ if(id==='n224'||id==='solo-913a7a218aa9')return 's-c260bea68ef8fc11';
+ if(id==='asia14-cnworks-ray')return 'asia14-cnworks-ray2';
  return id==='asia14-samples89-keiji'?'jp13-c88-sojin':id
 }
 function restore(){
