@@ -421,10 +421,13 @@ function showConnection(key,drawnPair=null){
  if(p.shared.length){
   html+='<h3 class="space">'+T('共同署名')+' · '+p.shared.length+'</h3><p class="hint">'+T('同一部作品的制作名单可以核对两人的分工。合志、合辑还会列出各自独立完成的部分。')+'</p>';
   for(let row of [...p.shared].sort((a,b)=>ordered(a.work,b.work))){
-   let id=row.work,roles=es=>'<p class="pairRole"><b>'+esc(title(es[0].a))+'</b>　'+esc([...new Set(es.map(e=>T(e.label)))].join('、'))+'</p>';
+   const id=row.work;
+   const editionRole=e=>e.editionDate?[T(e.editionDate===N[id].date?'初版':'网页版'),T(e.label),dateText(e.date)].join(' · '):T(e.label);
+   const roles=es=>'<p class="pairRole"><b>'+esc(title(es[0].a))+'</b>　'+esc([...new Set(es.map(editionRole))].join('、'))+'</p>';
    let parts=(D.samples?.find(x=>x.id==='parts-'+id)?.pieces||[]).filter(x=>x.people.includes(d.a)&&x.people.includes(d.b));
    let joint=parts.length?'<p class="hint pairPart">'+T('同项署名')+' · '+esc(parts.map(x=>x.label).join('、'))+'</p>':'';
-   html+='<div class="block pairWork">'+goLink(id,title(id),'textlink')+roles(row.a)+roles(row.b)+joint+'<div class="between"><small>'+T('这份名单中有 {0} 个个人署名',row.size)+'</small>'+evidence([...row.a,...row.b],T('两份署名'))+'</div></div>'
+   const scope=row.a[0].editionDate||row.b[0].editionDate?T('同一作品，按版本列出署名'):T('这份名单中有 {0} 个个人署名',row.size);
+   html+='<div class="block pairWork">'+goLink(id,title(id),'textlink')+roles(row.a)+roles(row.b)+joint+'<div class="between"><small>'+esc(scope)+'</small>'+evidence([...row.a,...row.b],T('两份署名'))+'</div></div>'
   }
  }
  if(p.occasions.length){

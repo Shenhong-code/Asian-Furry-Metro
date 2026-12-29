@@ -234,7 +234,11 @@ function media(n,es){
  return a.length?a:['其他'];
 }
 
-function version(v){return '<div class="entry"><div><span class="date">'+esc(v.date)+'</span><p>'+esc(T(v.kind))+'</p></div><button class="linkout" data-src="'+v.ref+'">'+T('出处')+' ↗</button></div>'}
+function version(v){
+ const edition=v.label?' · '+esc([T(v.media),v.label].filter(Boolean).join(' · ')):'';
+ return '<div class="entry"><div><span class="date">'+esc(v.date)+'</span>'+edition+'<p>'+esc(T(v.kind))+'</p>'+
+  (v.detail?'<p>'+esc(T(v.detail))+'</p>':'')+'</div><button class="linkout" data-src="'+v.ref+'">'+T('出处')+' ↗</button></div>'
+}
 function updateCanvas(preserve=false){
  let old=model;
  model=compute();
@@ -364,7 +368,7 @@ function compare(){
  '<label for="via">'+T('允许经过')+'</label>'+select('via',state.via,[['credits',T('共享署名')],['all',T('创作、隶属与出链')],['links',T('旧页出链及迁移 · 仅顺向')]])+
  '<label><input type="checkbox" id="hidekg" '+(state.excluded.includes('n3')?'checked':'')+'> '+T('临时移除四葉かげろう / kagerow')+'</label><p class="hint">'+T('按关系步数找最短路径。长度相同时优先全程有原页的路线。同场、同平台和公开谈话不参与捷径。候选与原页条件在筛选中设置。')+'</p><div class="row">'+btn('find',T('计算路径'),'path','btn primary')+btn('filter',T('更多筛选'))+'</div><div id="error" class="accent"></div>')
 }
-function storage(){try{return JSON.parse(localStorage.getItem('kemono-saved-v2')||'[]').filter(x=>validState(x.state))}catch{return []}}
+function storage(){try{return JSON.parse(localStorage.getItem('kemono-saved-v2')||'[]').filter(x=>validState(restoreIds(x?.state)))}catch{return []}}
 function correction(){return ''}
 function more(){
  let saved=storage();
@@ -421,7 +425,7 @@ function notes(){
 }
 async function showArchive(){
  $('#main').innerHTML='<div class="page">'+T('读取索引…')+'</div>';
- if(!archive)archive=await fetch('./data/archive.json').then(r=>r.json());
+ if(!archive)archive=await fetch('./data/archive.json?v=a9dfb8e7a0fb6802').then(r=>r.json());
  if(state.page!=='archive')return;
  $('#main').innerHTML='<article class="page">'+intro('WEB ARCHIVE　 /　 AEROGRYPH',T('旧站档案'),T('本期收录 {0} 个地址，去重后有 {1} 组地址与时间。文件清单有 {2} 条记录，对应 {3} 个不同摘要。',...[0,2,5,6].map(i=>archive.counts[i])))+
  '<div class="tools">'+goLink('mem',T('《记忆》'),'btn')+goLink('pbbs',T('画板规则'),'btn')+goLink('question',T('读者问答'),'btn')+goLink('aero',T('站址变迁'),'btn')+'</div>'+
@@ -587,11 +591,21 @@ function validState(o){
   (o.adult||!isNsfw(o.focus))&&(!o.anchor||Object.hasOwn(N,o.anchor))
 }
 let requestedArea='';
-// Preserve links to earlier bylines after matching their public accounts.
+// Preserve links to earlier bylines and work editions.
 function creditedId(id){
+ if(id==='li08-beastory')return 'li08-lintgame';
  if(id==='n224'||id==='solo-913a7a218aa9')return 's-c260bea68ef8fc11';
  if(id==='asia14-cnworks-ray')return 'asia14-cnworks-ray2';
  return id==='asia14-samples89-keiji'?'jp13-c88-sojin':id
+}
+function restoreIds(obj){
+ if(!obj||typeof obj!=='object')return obj;
+ for(const k of ['focus','preferred','anchor'])if(obj[k])obj[k]=creditedId(obj[k]);
+ for(const k of ['path','pair','excluded','pins'])if(Array.isArray(obj[k])){
+  const old=obj[k],next=old.map(creditedId);
+  obj[k]=old.some((id,i)=>id!==next[i])?[...new Set(next)]:next
+ }
+ return obj
 }
 function restore(){
  requestedArea='';
@@ -614,9 +628,7 @@ function restore(){
     sheetStack=[];sheetMode=mode==='works'?'works':'front';sheetCat='全部'
    }
   }else{
-   obj=JSON.parse(value);
-   for(const k of ['focus','preferred','anchor'])if(obj[k])obj[k]=creditedId(obj[k]);
-   for(const k of ['path','pair','excluded','pins'])if(Array.isArray(obj[k]))obj[k]=obj[k].map(creditedId)
+   obj=restoreIds(JSON.parse(value));
   }
   if(validState(obj)){state={...initial,...obj};if(obj.reviewBack)sheetMode='works'}
  }catch{}
@@ -626,9 +638,9 @@ let readSequence=0,reviewTimer;
 async function readGraph(){
  const seq=++readSequence;
  const [next,names,dict]=await Promise.all([
-  fetch('./data/data.json').then(r=>{if(!r.ok)throw Error(T('无法读取图谱'));return r.json()}),
-  fetch('./data/zh-Hans.json').then(r=>r.ok?r.json():{}).catch(()=>({})),
-  fetch('./data/i18n.json').then(r=>{if(!r.ok)throw Error('Language data unavailable');return r.json()})
+  fetch('./data/data.json?v=ad1878c88a0ed5a1').then(r=>{if(!r.ok)throw Error(T('无法读取图谱'));return r.json()}),
+  fetch('./data/zh-Hans.json?v=f9de5886bea70f23').then(r=>r.ok?r.json():{}).catch(()=>({})),
+  fetch('./data/i18n.json?v=932fd0be52dd1e17').then(r=>{if(!r.ok)throw Error('Language data unavailable');return r.json()})
  ]);
  if(seq!==readSequence)return false;
  D=next;N=dico(D.nodes);E=dico(D.edges);S=dico(D.sources);P=dico(D.profiles);hansNames=names;atlasTexts=dict;
