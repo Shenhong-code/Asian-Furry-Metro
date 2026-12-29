@@ -12,6 +12,9 @@ function contributionDate(item,person){
  const first=item.edges.filter(e=>e.a===person&&e.kind==='credit'&&e.date).sort(byDate)[0];
  return first&&(first.editionDate||work.versions?.some(v=>v.date===first.date))?first.date:work.date
 }
+function contactVisible(field){
+ return field.kind==='刊载联络'&&field.value&&field.date&&within(field.date)&&allowed(field.work)
+}
 function dataFor(id){
  let n=N[id],p=P[id],actor=['credit','circle'].includes(n.kind);
  let es=D.edges.filter(e=>(e.a===id||e.b===id)&&passes(e,true)).sort(byDate);
@@ -26,10 +29,11 @@ function dataFor(id){
   if(!aliases.has(name))aliases.set(name,{name:e.signature_source?name+'（'+e.signature_source+'）':name,date:e.date,id:e.id})
  }
  let home=(p?.fields||[]).filter(x=>x.kind==='历史主页'&&within(x.date)).sort(byDate);
+ let contacts=(p?.fields||[]).filter(x=>contactVisible(x)&&works.some(w=>w.key===x.work)).sort((a,b)=>byDate(b,a));
  let hist=(p?.history||[]).filter(x=>within(x.date)&&(!x.work||nodeAllowed(N[x.work]))).sort(byDate);
  let visible=!n.date||within(n.date);
  let versions=(n.versions||[]).filter(x=>within(x.date));
- return {n,id,p,actor,es,related,works,picks,aliases:[...aliases.values()],home,hist,visible,versions}
+ return {n,id,p,actor,es,related,works,picks,aliases:[...aliases.values()],home,contacts,hist,visible,versions}
 }
 function profileRail(c){
  let recorded=c.related.filter(x=>x.key!==c.id);
@@ -164,15 +168,45 @@ function description(c,rows=[]){
  let extra=n.detail&&(!n.detail_since||within(n.detail_since))?n.detail:n.note&&!/20\d{2}/.test(n.note)?n.note:n.why||n.media;
  return extra?'<p class="bioline">'+esc(T(extra))+'</p>':''
 }
+function publishedContacts(rows){
+ if(!rows.length)return '';
+ const labels={pixiv:'Pixiv',twitter:'Twitter',furaffinity:'Fur Affinity',email:T('电子邮箱'),site:T('主页')};
+ const books=new Map();
+ for(const x of rows){
+  const k=JSON.stringify([x.work,x.date,x.ref,x.attribution]);
+  if(!books.has(k))books.set(k,[]);
+  books.get(k).push(x)
+ }
+ return '<section class="printedContacts"><h3>'+T('历史联络方式')+'</h3><p class="hint">'+T('以下为当时公开的联络方式，仅供历史参考。')+'</p>'+
+  [...books.values()].map(fields=>{
+   const x=fields[0];
+   const common=x.loc&&fields.every(f=>f.loc===x.loc)?x.loc:'';
+   const location=loc=>loc?'<small class="contactLoc">'+esc(T(loc))+'</small>':'';
+   const ref=x.ref?'<button class="inlineRef" data-src="'+esc(x.ref)+'">'+T('出处')+' ↗</button>':'';
+   const context={roster:'参展名录',circle:'社团登记网址',personal:'作者公开联络'}[x.attribution];
+   const caption=context?'<span>'+esc(T(context))+'</span>':goLink(x.work,title(x.work),'textlink');
+   return '<div class="printedBook"><div><time>'+dateText(x.date)+'</time>'+caption+ref+location(common)+'</div><dl>'+
+    fields.map(f=>'<dt>'+esc(labels[f.channel]||f.channel)+'</dt><dd><bdi>'+
+     (f.channel==='email'?esc(f.value):out(f.url,f.value))+'</bdi>'+(common?'':location(f.loc))+'</dd>').join('')+'</dl></div>'
+  }).join('')+'</section>'
+}
+function authorNoteRows(work,author='',edges=D.edges){
+ if(!allowed(work))return [];
+ const legacy=D.samples.filter(r=>r.id.startsWith('author-note-')&&r.target===work);
+ const paper=(N[work].quotes||[]).map(q=>({...q,other:q.author,zh:q.translation,date:q.date||N[work].date,printed:q}));
+ if(!legacy.length&&!paper.length)return [];
+ const credits=new Set(edges.filter(e=>e.b===work&&e.kind==='credit'&&passes(e,true)).map(e=>e.a));
+ return [...legacy,...paper].filter(r=>(!author||r.other===author)&&within(r.date)&&credits.has(r.other)).sort(byDate)
+}
 function authorNotes(work,author=''){
- if(!allowed(work))return '';
- let notes=D.samples.filter(r=>r.id.startsWith('author-note-')&&r.target===work&&(!author||r.other===author)
-  &&within(r.date)&&nodeAllowed(N[r.other])&&D.edges.some(e=>e.a===r.other&&e.b===work&&e.kind==='credit'&&passes(e,true)));
- return notes.sort(byDate).map(r=>{
-  const heading='<div class="quoteHead"><span>'+esc(rawTitle(r.other))+' · '+T('作者自述')+'</span><button class="inlineRef" data-src="'+esc(r.ref)+'" title="'+esc(r.loc)+'">'+dateText(r.date)+' ↗</button></div>';
+ return authorNoteRows(work,author).map(r=>{
+  const label=esc(T(r.printed?r.kind:'作者自述')),loc=esc(T(r.loc));
+  const ref=r.ref?'<button class="inlineRef" data-src="'+esc(r.ref)+'" title="'+loc+'">'+(dateText(r.date)||T('出处'))+' ↗</button>':dateText(r.date);
+  const heading='<div class="quoteHead"><span>'+esc(rawTitle(r.other))+' · '+label+'</span>'+ref+'</div>';
   const jp='<p lang="ja">'+esc(r.original)+'</p>';
   const zh=language!=='original'&&uiLanguage!=='ja'&&r.zh?'<p class="quoteZh">'+esc(T(r.zh))+'</p>':'';
-  return '<blockquote class="authorNote" data-author="'+esc(r.other)+'" data-work="'+esc(work)+'">'+heading+zh+jp+'</blockquote>'
+  const where=r.printed&&loc?'<footer>'+loc+'</footer>':'';
+  return '<blockquote class="authorNote" data-author="'+esc(r.other)+'" data-work="'+esc(work)+'">'+heading+zh+jp+where+'</blockquote>'
  }).join('')
 }
 function aboutProfile(c){
@@ -196,19 +230,22 @@ function aboutProfile(c){
   aka+='<aside class="nameMatch"><strong>'+esc(T(clue.judgement))+'</strong> · <button class="textlink" data-jump="'+esc(clue.peer)+'">'+T('查看')+''+esc(label)+' ↗</button>'+
    '<p>'+esc(T(clue.note))+'</p><button class="textlink" data-act="sources">'+(edition?T('核对两版出处'):T('核对两册名单'))+' ↗</button></aside>'
  }
- if(actor&&aka)info+='<div class="bioItem"><h3>'+T('署名')+'</h3><div class="aliasList">'+aka+'</div></div>';
+ if(actor&&n.catalogueCredit)aka+='<small class="hint">'+esc(T('按目录作者栏登记，具体分工待核。'))+'</small>';
+ if(actor&&aka)info+='<div class="bioItem"><h3>'+T(n.catalogueCredit?'目录署名':'署名')+'</h3><div class="aliasList">'+aka+'</div></div>';
  if(sites)info+='<div class="bioItem"><h3>'+T('主页')+'</h3><div>'+sites+siteList+'</div></div>';
+ if(actor)info+=publishedContacts(c.contacts);
  if(!actor&&visible){
   let tags=[n.date,T(n.media),isNsfw(id)&&!displayPreferences.badges?'':T(n.age)].filter(Boolean);
   info+='<div class="tags">'+tags.map(k=>'<span class="tag">'+esc(k)+'</span>').join('')+'</div>';
   if(n.date_kind&&n.date)info+='<p class="hint">'+esc(T(n.date_kind))+'</p>';
+  if(n.catalogueCredit)info+='<p class="hint">'+esc(T('按目录作者栏登记，具体分工待核。'))+'</p>';
  }
  const history=actor?creationHistory(c):[];
  const count=history.length?'<small class="historyCount">'+T('累计 {0} 条',history.length)+'</small>':'';
  info+='<div class="bioText"><h3>'+heading+count+'</h3>'+description(c,history)+'</div>';
  if(visible&&n.kind==='work'){
   info+=authorNotes(id);
-  if(n.source)info+='<p class="external">'+out(n.source,n.catalog_id?T('查看书目'):T('查看原页'))+'</p>';
+  if(safe(n.source))info+='<p class="external">'+out(n.source,n.catalog_id?T('查看书目'):T('查看原页'))+'</p>';
   if(versions.length)info+='<details><summary>'+T('版本记录')+' · '+versions.length+'</summary>'+versions.slice().reverse().map(version).join('')+'</details>';
   info+=evidenceLinks(id);
   if(D.banners?.[id])info+='<button class="textlink" data-src="'+esc(D.banners[id].ref)+'">'+T('企划横幅出处')+' ↗</button>';
@@ -233,7 +270,11 @@ function aboutProfile(c){
  return '<div class="profileBody"><div class="bioMain">'+info+'<div class="row cardSources">'+btn('sources',T('查看依据'),'book','chip')+(actor?btn('contact',T('联系记录'),'','chip'):'')+btn('pin',state.pins.includes(id)?T('取消固定'):T('固定入口'),'pin','chip')+'</div></div><div class="bioVisual">'+visual+'</div></div>'
 }
 function projectParticipation(person,work){
- const rows=D.participation?.[person]?.filter(p=>p.work===work&&(!p.since||within(p.since)))||[];
+ const rows=D.participation?.[person]?.filter(p=>p.work===work&&(!p.since||within(p.since))&&(!p.editionDate||within(p.date))).sort(byDate)||[];
+ if(rows.length>1&&rows.every(p=>p.kind==='themed'&&p.editionDate)){
+  const details=rows.map(p=>'<p>'+dateText(p.date)+' · '+esc(T(p.role))+'　'+esc(T(p.note))+' <button class="linkout" data-src="'+esc(p.ref)+'">'+T('查看出处')+' ↗</button></p>').join('');
+  return '<details class="projectParticipation themed"><summary>'+T('参与了兽人向项目')+'</summary>'+details+'</details>'
+ }
  return rows.map(p=>{
   const themed=p.kind==='themed';
   return '<details class="projectParticipation '+(themed?'themed':'mixed')+'"><summary>'+
@@ -247,18 +288,19 @@ function backPage(c){
  let chosen=works.filter(w=>sheetCat==='全部'||w.cats.includes(sheetCat));
  let items=chosen.map((r,i)=>{
   let n=N[r.key],cover=contributionCover(r),banner=cover||isNsfw(r.key)?null:D.banners?.[r.key],pick=c.picks.find(x=>x.work===r.key);
-  const edition=r.edges.find(e=>e.a===c.id&&e.editionDate);
+  const editions=r.edges.filter(e=>e.a===c.id&&e.editionDate).sort(byDate);
+  const edition=editions[0];
   if(edition&&edition.editionDate!==n.date){
    const release=n.versions?.find(v=>v.date===edition.editionDate);
    if(release)n={...n,media:release.media||n.media,detail:release.detail||n.detail,source:edition.source||n.source}
   }
   return '<div class="bibliography'+(cover?' illustrated':'')+'">'+(cover?jacket(cover):'<div class="num">'+pad(i+1)+'</div>')+'<div><button data-jump="'+esc(n.id)+'" class="bookTitle">'+nsfw(n.id)+esc(title(n.id))+'</button>'+altTitle(n.id)+
-   '<small>'+[dateText(r.date),esc(T(n.media)),esc([...new Set(r.edges.map(e=>T(e.label)))].join('、'))].filter(Boolean).join('　')+stampNew(r.date)+'</small>'+projectParticipation(c.id,n.id)+
+   '<small>'+[dateText(r.date),esc(T(n.media)),esc([...new Set(r.edges.map(e=>editions.length>1&&e.editionDate?[T(e.editionDate===n.date?'初版':'网页版'),dateText(e.date),T(e.label)].join(' · '):T(e.label)))].join('、'))].filter(Boolean).join('　')+stampNew(r.date)+'</small>'+projectParticipation(c.id,n.id)+
    (pick&&pick.why&&!/20\d\d/.test(pick.why)?'<p class="pickReason">'+T('选读')+'　'+esc(T(pick.why))+'</p>':'')+
    (n.detail&&(!n.detail_since||within(n.detail_since))?'<p class="workDetail">'+esc(T(n.detail))+'</p>':'')+
    authorNotes(n.id,c.id)+
    (banner?'<button data-jump="'+esc(n.id)+'" class="bookBanner"><img src="./portrait/'+imageFile(banner)+'" alt="'+esc(title(n.id))+'"></button>':'')+'</div>'+
-   '<div class="bookTools"><button data-edges="'+r.edges.map(e=>e.id).join(',')+'" class="linkout">'+T('分工')+' ↗</button>'+out(n.source,n.catalog_id?T('书目'):T('原页'))+correction('work',n.id,'',T('勘误'))+'</div></div>'
+   '<div class="bookTools"><button data-edges="'+r.edges.map(e=>e.id).join(',')+'" class="linkout">'+T('分工')+' ↗</button>'+(safe(n.source)?out(n.source,n.catalog_id?T('书目'):T('原页')):'')+correction('work',n.id,'',T('勘误'))+'</div></div>'
  }).join('');
  return '<div class="backPage"><div class="bookList">'+(items||'<p class="empty">'+T('这个时点还没有符合条件的作品。')+'</p>')+'</div>'+
  '<div class="categoryTabs">'+all.map(x=>'<button data-cat="'+esc(x)+'" class="'+(sheetCat===x?'on':'')+'">'+esc(T(x))+' <small>'+works.filter(w=>x==='全部'||w.cats.includes(x)).length+'</small></button>').join('')+'</div></div>'
@@ -326,13 +368,21 @@ function profileAction(act){
   modal(''+T('相邻记录')+' · '+title(id),listEdges(c.es,id)||'<p class="empty">'+T('暂无相邻记录')+'</p>')
  }else if(act==='sources'){
   let ids=D.identity.filter(x=>x.target===id&&(x.date?within(x.date):state.year===lastYear&&!state.month));
-  let keys=[...new Set([...c.hist,...c.home,...c.versions,...editionsFor(id)].map(x=>x.ref).concat(ids.flatMap(r=>r.refs||[]),c.es.flatMap(e=>e.refs||[])).filter(Boolean))];
+  const notes=c.n.kind==='work'?authorNoteRows(id):[];
+  const bibliography=c.n.kind==='work'&&allowed(id)?recordRefs(c.n).filter(k=>
+   !c.n.versions?.some(v=>!within(v.date)&&recordRefs(v).includes(k))):[];
+  const records=[...c.hist,...c.home,...c.contacts,...notes,...c.versions,...ids,...c.es];
+  const keys=[...new Set([...bibliography,...records.flatMap(recordRefs)])];
+  const images=[...new Set(editionsFor(id).flatMap(recordRefs))].filter(k=>!keys.includes(k)&&S[k]);
   let summary=ids.map(ident=>'<div class="lead">'+esc(T(ident.judgement))+'<p>'+esc(T(ident.note))+'</p></div>').join('');
-  modal(''+T('原页与依据')+' · '+title(id),summary+'<div class="row space">'+btn('more',T('保存与导出'),'download')+btn('nearby',T('逐条查看'),'list')+'</div>'+keys.map(k=>src(k,true)).join(''))
+  modal(''+T('原页与依据')+' · '+title(id),summary+'<div class="row space">'+btn('more',T('保存与导出'),'download')+btn('nearby',T('逐条查看'),'list')+'</div>'+keys.map(k=>src(k,true)).join('')+
+   (images.length?'<h3>'+T('图片来源')+'</h3>'+images.map(k=>src(k,true)).join(''):''))
  }else if(act==='homeList'){
   modal(T('历次站址'),c.home.map(x=>'<p>'+esc(x.date)+' '+esc(x.site)+' · '+esc(T(x.state))+'</p>'+src(x.ref)).join(''))
  }else if(act==='contact'){
-  modal(T('联系记录'),'<p>'+T('截至所选时点，未核实可用的联系渠道。')+'</p><p class="hint">'+T('作者在这段时间公开的主页如下。过往的邮箱与留言地址只用于史料核查。')+'</p>'+c.home.map(x=>src(x.ref)).join(''))
+  const printed=publishedContacts(c.contacts);
+  const legacy=c.home.length?'<p class="hint">'+T('作者在这段时间公开的主页如下。过往的邮箱与留言地址只用于史料核查。')+'</p>'+c.home.map(x=>src(x.ref)).join(''):'';
+  modal(T('联系记录'),(printed||'<p>'+T('截至所选时点，未核实可用的联系渠道。')+'</p>')+legacy)
  }else if(act==='portrait'){
   let a=portraitFor(id);
   modal(''+T('头像出处')+' · '+title(id),a?'<div class="row"><img src="./portrait/'+imageFile(a)+'" width="144" alt="'+T('代表头像')+'"><div><p>'+esc(T(a.caption))+'</p>' +imageSource(a)+'</div></div><p class="hint">'+T('固定代表图，供不同年份辨认署名。')+'</p>'+src(a.ref,true):'<p>'+T('暂用署名首字。作者自选形象仍待核实。')+'</p>')

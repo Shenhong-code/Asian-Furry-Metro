@@ -122,6 +122,7 @@ function displaySettings(){
   (key!=='links'&&!displayPreferences.links?' disabled':'')+'><span>'+T(label)+'</span><i aria-hidden="true"></i></button>').join('');
  modal(T('显示设置'),'<section class="prefsPanel"><div class="prefTitle"><span>NSFW</span><small lang="'+uiLanguage+'">'+locales[uiLanguage][0]+'</small></div>'+
   '<div role="group" class="prefGroup" aria-label="NSFW">'+rows+'</div><p role="status" class="hint prefHint">'+settingsHint()+'</p>'+
+  (adminView?'':'<div class="prefTitle activityTitle"><span>'+T('关系探索')+'</span></div><div class="prefGroup">'+activitySwitch()+'</div><p class="hint prefHint activityHint">'+esc(T(activityHint))+'</p>')+
   '<div class="prefFooter"><button class="textlink" data-act="resetDisplay">'+T('恢复本语言默认值')+'</button>'+
   '<button class="btn primary" data-act="close">'+T('完成')+'</button></div></section>')
 }

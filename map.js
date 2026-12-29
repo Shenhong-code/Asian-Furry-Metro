@@ -550,7 +550,7 @@ function bindPan(stage){
     const stats=p?.stats||roleStats(board.model.g.edges.filter(r=>r.a===id));
     const contacts=board.model.social?.people.get(id)?.contacts.length;
     text=(contacts!=null?T('连接 {0} 人',contacts)+'　':'')+T('作品 {0} 件',stats.count);
-    text+='\n'+(stats.fields.length?stats.fields.map(([k,v])=>T(k)+' '+v.length).join(' · '):T('具体分工待细分'))
+    text+='\n'+(stats.fields.length?stats.fields.map(([k,v])=>T(k)+' '+v.length).join(' · '):T('暂无作品分类'))
    }
    let shared=p?.ls||[];
    if(shared.length>1)text+='　'+T('换乘')+' '+shared.map(i=>board.model.lines[i].name).join(' / ')

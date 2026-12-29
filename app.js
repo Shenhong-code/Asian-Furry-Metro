@@ -39,6 +39,7 @@ let D,N,E,S,P,searchIndex,model,visible=[],archive,mapProofs=[],timer,toastTimer
 const adminView=false;
 const initial={anchor:'',page:'net',focus:'n3',preferred:'n3',card:false,view:'net',year:2015,month:0,timeZoom:0,timeStart:0,mode:'until',strength:'browse',core:false,adult:true,occasions:false,candidates:false,pins:[],excluded:[],path:[],pair:[],via:'credits',expand:false,story:0,shelf:'refs',q:'',limit:32};
 let state=structuredClone(initial),autoClock=false;
+let hideDormant=!adminView&&preference('atlas-hide-dormant','0')==='1';
 try{autoClock=localStorage.getItem('atlas-clock-auto')==='1'}catch{}
 function nodeAllowed(n){
  return !!n&&!state.excluded.includes(n.id)&&(state.adult||!isNsfw(n.id))&&(!state.core||n.scope!=='related')
@@ -58,11 +59,12 @@ function hasStart(id){
  return state.mode==='until'&&state.strength==='browse'&&!!D.artistStarts?.[id]&&isArtist(id)&&nodeAllowed(N[id])&&within(D.artistStarts[id])
 }
 function filteredGraph(){
- const g=graphOf(D.edges.filter(e=>passes(e)));
+ const hidden=hiddenByActivity();
+ const g=graphOf(D.edges.filter(e=>(!hidden||(!hidden.has(e.a)&&!hidden.has(e.b)))&&passes(e)));
  // A dated, reviewed signature can stand alone after its last visible work is filtered out.
  if(state.mode==='until' && state.strength==='browse'){
   for(const id of Object.keys(D.artistStarts||{})){
-   if(!g.graph.has(id)&&hasStart(id))g.graph.set(id,new Map())
+   if(!hidden?.has(id)&&!g.graph.has(id)&&hasStart(id))g.graph.set(id,new Map())
   }
  }
  return g
@@ -119,6 +121,10 @@ function compute(){
   else why=T('所选时点尚未连通整条路线。')
  }
  let base=state.anchor&&g.degree(state.anchor)?state.anchor:state.focus;
+ if(hiddenByActivity()?.has(base)){
+  const alternative=artistOf(g,base);
+  if(alternative)base=alternative
+ }
  if(!why&&state.view==='metro'&&!g.degree(base)&&!path.length)why=T('这个时点暂未见相关记录');
  let draw=state.view==='metro'?metro:network;
  let m=state.view==='metro'?draw(g,base,state.expand,path):draw(g,base,state.expand,state.pins,path);
@@ -161,23 +167,33 @@ function modal(t,body){
  t=T(t);
  const d=$('#modal');d.innerHTML='<div class="dialogtop between"><h2>'+esc(t)+'</h2>'+btn('close',T('关闭'),'close','icon')+'</div><div class="dialogbody">'+body+'</div>';if(!d.open)d.showModal();d.scrollTop=0;
 }
+function recordRefs(row){
+ return [row.ref,...(row.refs||[])].filter(Boolean)
+}
 function src(k,full=false){
  let r=S[k];if(!r)return '';
- const a=r.actual||r.url,cap=a.match(/\/web\/(\d{14})\w*\/(.+)$/),asked=r.url.match(/\/web\/(\d{14})/);
+ const a=r.actual||r.url||'';
+ if(r.status==='manual'&&!a){
+  const loc=r.loc;
+  return '<div class="proof paperSource"><div class="eyebrow">'+T('纸本文献')+' · '+esc(k)+'</div><p>'+esc(r.title||r.id)+'</p>'+
+   (loc?'<small>'+esc(T(loc))+'</small>':'')+'</div>'
+ }
+ const cap=a.match(/\/web\/(\d{14})\w*\/(.+)$/),asked=(r.url||'').match(/\/web\/(\d{14})/);
  let name=(r.title||r.id).replace(/\s+/g,' ').slice(0,105);
  const manual=r.status==='manual';
  const statusText=manual?T('人工核实'):r.status==='fetched'?T('已取页'):T('未取到');
- const info=manual?(k.startsWith('jp12-face-')?T('已核对个人账号与头像'):T('详见核查记录')):([r.http||T('连接失败'),r.encoding].filter(Boolean).join(' · '));
+ const info=r.loc?T(r.loc):manual?(k.startsWith('jp12-face-')?T('已核对个人账号与头像'):T('详见核查记录')):([r.http||T('连接失败'),r.encoding].filter(Boolean).join(' · '));
  return '<div class="proof"><div class="eyebrow">'+esc(k)+' · '+statusText+'</div><p>'+out(a,name)+'</p><small>'+esc(info)+'</small>'+
  (cap?'<p class="hint">'+T('请求')+' '+esc(asked?.[1])+' → '+T('实际')+' '+esc(cap[1])+' UTC<br>'+T('原址')+' '+esc(cap[2])+'</p>':'')+
- (full?'<details><summary>'+T('核查记录')+'</summary><small>'+(manual?'':(''+T('请求')+' '+esc(r.url)+'<br>'+T('响应')+' '+esc(a)+'<br>'))+esc(r.reason||(r.sha?'SHA-256 '+r.sha:''))+'</small></details>':'')+'</div>';
+ (full&&(!manual||r.reason||r.sha)?'<details><summary>'+T('核查记录')+'</summary><small>'+(manual?'':(''+T('请求')+' '+esc(r.url)+'<br>'+T('响应')+' '+esc(a)+'<br>'))+esc(r.reason||(r.sha?'SHA-256 '+r.sha:''))+'</small></details>':'')+'</div>';
 }
 function proof(es,info=''){
  let refs=new Set(),extras=new Set();
  let body=es.map(e=>{
-  (e.refs||[]).forEach(k=>refs.add(k));
-  for(let u of [e.source,e.other])if(u&&!(e.refs||[]).some(k=>S[k]?.url===u))extras.add(u);
-  return '<div class="block"><div class="row">'+strength(e.status)+' <span class="tagline">'+esc(e.id)+'</span></div><div class="routebar">'+goLink(e.a)+' → '+goLink(e.b)+'</div><h3>'+esc(T(e.label))+'</h3><p class="hint">'+(e.signature?''+T('原署名')+' '+esc(e.signature)+'　':'')+esc(e.date||T('日期待查'))+' '+esc(T(e.date_kind||''))+'</p><p>'+esc(e.loc||e.evidence||T('原始种子制作记录，待回页复核'))+'</p><small>'+esc(e.context||'')+'</small></div>'
+  const keys=recordRefs(e);
+  keys.forEach(k=>refs.add(k));
+  for(let u of [e.source,e.other])if(u&&!keys.some(k=>S[k]?.url===u||S[k]?.actual===u))extras.add(u);
+  return '<div class="block"><div class="row">'+strength(e.status)+' <span class="tagline">'+esc(e.id)+'</span></div><div class="routebar">'+goLink(e.a)+' → '+goLink(e.b)+'</div><h3>'+esc(T(e.label))+'</h3><p class="hint">'+(e.signature?''+T('原署名')+' '+esc(e.signature)+'　':'')+esc(e.date||T('日期待查'))+' '+esc(T(e.date_kind||''))+'</p><p>'+esc(T(e.loc||e.evidence||'原始种子制作记录，待回页复核'))+'</p><small>'+esc(e.context||'')+'</small></div>'
  }).join('');
  modal(T('关系依据'),(info?'<div class="lead">'+esc(info)+'</div>':'')+body+'<h3>'+T('查阅出处')+'</h3>'+[...refs].map(k=>src(k,true)).join('')+[...extras].map(u=>'<p class="space">'+out(u,u)+'</p>').join(''));
 }
@@ -201,7 +217,7 @@ function buildIndex(){
   const sample=n.kind==='credit'&&es.find(e=>e.kind==='credit'&&e.a===n.id&&!isNsfw(e.b));
   const aliases=[...suggestedNames(n.id),...(n.aliases||[]),...(P[n.id]?.aliases||[])].map(norm);
   const terms=[n.label,D.regions?.[n.id]?.region,D.regions?.[n.id]?.cluster==='cn'?'中国':'',T(D.regions?.[n.id]?.region),localNames[n.id],n.id,n.date,n.media,T(n.media),n.catalog_id,aliases,n.original,
-    ...(P[n.id]?.fields||[]).flatMap(f=>[f.site,f.domain]),...es.filter(e=>e.a===n.id).map(e=>[e.signature,e.body_signature,e.date])];
+    ...(P[n.id]?.fields||[]).flatMap(f=>[f.site,f.domain]),...es.filter(e=>e.a===n.id).map(e=>[e.signature,e.body_signature,e.tag_signature,e.date])];
   return {id:n.id,context:sample?.b,name:norm(n.label),cn:norm(localNames[n.id]),aliases,rank:es.length+(P[n.id]?40:0),text:norm(terms.flat(3).join('|'))}
  });
 }
@@ -218,7 +234,7 @@ function media(n,es){
  let signed=es.filter(e=>e.kind==='credit'&&isArtist(e.a));
  if(signed.length){
   let named=[...new Set(signed.flatMap(explicitRoles))];
-  return named.length?named:['待细分']
+  return named.length?named:mediumRoles(n)
  }
  let r=es.map(e=>e.label).join('|'),t=n.media||'',a=[];
  if(/音楽|音乐|编曲|曲|专辑|演唱|和声|混音|BMS/.test(t+r))a.push('音乐');
@@ -375,15 +391,29 @@ function more(){
  modal(T('观察路线'),'<div class="row">'+btn('save',T('保存当前观察'),'save','btn primary')+btn('export',T('导出子图与证据'),'download')+btn('share',T('复制本地链接'),'path')+'</div><p class="hint">'+T('记录焦点、线路、年份、筛选和固定入口。收藏保存在此浏览器。导出使用 JSON，不含私人笔记。')+'</p><section class="space"><h3>'+T('已保存')+'</h3>'+
  (saved.map((x,i)=>'<div class="entry"><button data-load="'+i+'">'+esc(x.name)+'</button><button data-remove="'+i+'">'+T('移除')+'</button></div>').join('')||'<p class="hint">'+T('还没有收藏。')+'</p>')+'</section><div class="row">'+btn('settings',T('显示设置'))+btn('help',T('图例与读法'),'book')+btn('reset',T('恢复默认'))+'</div>')
 }
+function exportPrintedData(nodes,profiles,edges){
+ // Keep print records attached to a visible credit in this export only.
+ const works=new Map();
+ for(const e of edges){
+  if(!['credit','circle','creator','feature'].includes(e.kind)||!passes(e,true))continue;
+  if(!works.has(e.a))works.set(e.a,new Set());
+  works.get(e.a).add(e.b)
+ }
+ return {
+  nodes:nodes.map(n=>n.quotes?.length?{...n,quotes:authorNoteRows(n.id,'',edges).map(r=>r.printed).filter(Boolean)}:n),
+  profiles:profiles.map(p=>({...p,fields:(p.fields||[]).filter(x=>x.kind!=='刊载联络'||(contactVisible(x)&&works.get(p.id)?.has(x.work)))}))
+ }
+}
 function exportData(){
  let ids=new Set(exportSelection()),nodes=D.nodes.filter(x=>ids.has(x.id)),edges=visible.filter(e=>ids.has(e.a)&&ids.has(e.b)),es=new Set(edges.map(e=>e.id));
  let profiles=D.profiles.filter(p=>ids.has(p.id)),identity=D.identity.filter(x=>ids.has(x.target)),sources=new Set();
+ ({nodes,profiles}=exportPrintedData(nodes,profiles,edges));
  let samples=D.samples.filter(x=>ids.has(x.target)&&(!x.other||ids.has(x.other)));
  let urls=new Set([...nodes,...edges].flatMap(r=>[r.source,r.other]).filter(Boolean));
  for(let r of [...nodes,...edges,...identity,...samples]){
-  for(let k of [r.ref,...(r.refs||[]),...(r.alternates||[]),...(r.versions||[]).map(x=>x.ref)])if(k)sources.add(k)
+  for(let k of [...recordRefs(r),...(r.alternates||[]),...(r.versions||[]).flatMap(recordRefs),...(r.quotes||[]).flatMap(recordRefs)])if(k)sources.add(k)
  }
- for(let p of profiles){for(let f of [...p.fields,...(p.history||[])])sources.add(f.ref);if(p.avatar)sources.add(p.avatar.ref)}
+ for(let p of profiles){for(let k of [...p.fields,...(p.history||[])].flatMap(recordRefs))sources.add(k);if(p.avatar)sources.add(p.avatar.ref)}
  let bundle={format:'kemono-atlas/1',edition:D.edition,nodes,edges,occurrences:D.occurrences.filter(r=>es.has(r.edge)),sources:D.sources.filter(x=>sources.has(x.id)||urls.has(x.url)),profiles,identity,samples,changes:D.changes.filter(x=>x.bag==='edges'&&es.has(x.target)||x.bag==='nodes'&&ids.has(x.target))};
  let a=document.createElement('a'),u=URL.createObjectURL(new Blob([JSON.stringify(bundle,null,2)],{type:'application/json'}));
  a.href=u;a.download='atlas-'+state.focus+'-'+state.year+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(u),6000);closeModal();toast(T('已导出 {0} 个节点与 {1} 条关系',nodes.length,edges.length))
@@ -462,6 +492,7 @@ function invoke(a){
  if(a==='sizeNodes')return toggleSizing();
  if(a==='selectedFace')return toggleSelectedFace();
  if(a==='dragNodes')return toggleDragNodes();
+ if(a==='activity')return toggleActivity();
  if(a==='legend')return artistLegend();
  if(a==='foldKey')return foldKey();
  if(a==='contacts')return showContacts();
@@ -593,7 +624,25 @@ function validState(o){
 let requestedArea='';
 // Preserve links to earlier bylines and work editions.
 function creditedId(id){
+ if(id==='jp25-p-da0ad6c3133fc906')return 'n40';
+ if(id==='s-dddafca34c768c95')return 's-512d4026a8550cc6';
  if(id==='li08-beastory')return 'li08-lintgame';
+ if(id==='li08-konza'||id==='cat21-p-44e4b9c3fb1aba1a')return 'n344';
+ if(id==='cat21-w-1407010')return 'la07-104-4';
+ if(id==='cat21-w-700690')return 'cat21-w-1046913';
+ if(id==='cat21-w-2923506')return 'cat21-w-2929204';
+ if(id==='cat21-p-813d6490cf6dec81')return 'n190';
+ if(id==='cat21-p-3b86d7a1a7947686')return 'jp20-q-ruritsubame';
+ if(id==='cat21-p-ad66d8d37e32ba52')return 'a07-760802da07b42';
+ if(id==='cat21-p-0daeca60442d9e85')return 'jp13-c87-sakura';
+ if(id==='cat21-p-3f76a8289d866a73')return 'n51';
+ if(id==='cat21-p-533aa34ce1e8b46d'||id==='cat21-p-2547ed21a0d5713b')return 's-d4ffc3106ba06e27';
+ if(id==='cat21-p-4331555d7540e0f7')return 's-964c257d91a70d9d';
+ if(id==='cat21-p-72a703740e7797c5')return 's-6f1fd65c028d88c9';
+ if(id==='cat21-p-25678742afb50d81')return 's-41bc692568f17a70';
+ if(id==='cat21-p-f60196ecc6b26e91')return 's-3599ed9feeb9cdba';
+ if(id==='cat21-p-2f10f36c8602bbf7')return 'la07-961388e6810a5b';
+ if(id==='cat21-p-63364d89ceb6d7c2')return 'cat21-p-9d23ae2268b1d952';
  if(id==='n224'||id==='solo-913a7a218aa9')return 's-c260bea68ef8fc11';
  if(id==='asia14-cnworks-ray')return 'asia14-cnworks-ray2';
  return id==='asia14-samples89-keiji'?'jp13-c88-sojin':id
@@ -638,9 +687,9 @@ let readSequence=0,reviewTimer;
 async function readGraph(){
  const seq=++readSequence;
  const [next,names,dict]=await Promise.all([
-  fetch('./data/data.json?v=ad1878c88a0ed5a1').then(r=>{if(!r.ok)throw Error(T('无法读取图谱'));return r.json()}),
-  fetch('./data/zh-Hans.json?v=f9de5886bea70f23').then(r=>r.ok?r.json():{}).catch(()=>({})),
-  fetch('./data/i18n.json?v=932fd0be52dd1e17').then(r=>{if(!r.ok)throw Error('Language data unavailable');return r.json()})
+  fetch('./data/data.json?v=e21aa4be02a82ce5').then(r=>{if(!r.ok)throw Error(T('无法读取图谱'));return r.json()}),
+  fetch('./data/zh-Hans.json?v=eec00b761a0d5cf3').then(r=>r.ok?r.json():{}).catch(()=>({})),
+  fetch('./data/i18n.json?v=1ee7d4449f721514').then(r=>{if(!r.ok)throw Error('Language data unavailable');return r.json()})
  ]);
  if(seq!==readSequence)return false;
  D=next;N=dico(D.nodes);E=dico(D.edges);S=dico(D.sources);P=dico(D.profiles);hansNames=names;atlasTexts=dict;

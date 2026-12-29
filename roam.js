@@ -3,21 +3,22 @@
 const groupSignatures=new Set(['n13','s-6b50d2ef56002ad3']);
 const isArtist=id=>N[id]?.kind==='credit'&&!N[id].collective&&!N[id].unresolved_credit&&!groupSignatures.has(id);
 const portraitFor=id=>D.portraits?.[id]||P[id]?.avatar||null;
+// Visual fields share a warm family. The legend order is independent of the tie-break order.
 const specialties={
- '音乐':'#395dba','图像':'#cd492f','游戏':'#b9780b','漫画':'#884db0','装帧':'#ba3d75',
- '文字':'#8f5538','动画':'#af6632','周边':'#947027','工具':'#596f92','待细分':'#85839a'
+ '图像':'#d23d28','漫画':'#941d38','动画':'#e8694f','装帧':'#bb416d',
+ '音乐':'#325fc7','游戏':'#8146b8','工具':'#334c65','文字':'#be7300',
+ '周边':'#885332','其他':'#634354'
 };
+const roleOrder=['音乐','图像','游戏','漫画','装帧','文字','动画','周边','工具','其他'];
 const edgeOutline='#747680';
 function outlineFor(id,role){
- const tier=D.outlines?.[id];
- if(tier==='edge')return edgeOutline;
- if(tier==='core'&&role!=='待细分')return specialties[role];
- return '#ffffff'
+ if(D.outlines?.[id]==='edge')return edgeOutline;
+ return specialties[role]||'transparent'
 }
 function explicitRoles(r){
  let s=r.label||'',list=[];
  if(/音乐|作词|编曲|演唱|混音|主唱|和声|作曲|演奏|歌唱|乐曲|作編曲|调声|音频母带|补词|译词|填词|声源提供|声源（本版|声库发布|原音设定|(?:UST|MIDI) 工程/.test(s))list.push('音乐');
- if(/插画|插图|画师|图像|绘画|绘制|绘图|壁纸|背景图|图画|原画|绘本|角色设定图|角色设计|线稿|社团目录图|上色|贺图|卷首彩页|^封面$/.test(s))list.push('图像');
+ if(/^画$|^彩色扉页$|插画|插图|画师|图像|绘画|绘制|绘图|壁纸|背景图|图画|原画|绘本|角色设定图|角色设计|线稿|社团目录图|上色|贺图|卷首彩页|^封面$/.test(s))list.push('图像');
  if(/^游戏(?:$|制作|数据|谱面)|プログラム|程序|角色制作|场景制作|RPG 制作|谱面制作/.test(s))list.push('游戏');
  if(/漫画/.test(s)||(/编绘/.test(s)&&/漫画/.test(N[r.b]?.media||'')))list.push('漫画');
  if(/小说|短篇文字|脚本|编剧|故事原作|续写.*对白|界面翻译|中文翻译/.test(s))list.push('文字');
@@ -27,36 +28,53 @@ function explicitRoles(r){
  if(/徽章|其他周边|团扇|实体周边/.test(s))list.push('周边');
  return list
 }
+function mediumRoles(work){
+ const t=work?.media||'';
+ if(/音乐|音楽|曲目|楽曲|编曲|原声|BMS|UTAU|配乐/.test(t))return ['音乐'];
+ if(/漫画|マンガ|コミック/.test(t))return ['漫画'];
+ if(/小说|小説|文字|文章|散文|剧本/.test(t)&&!/视觉小说/.test(t))return ['文字'];
+ if(/动画|アニメ|動画|影片|映像|Flash/.test(t))return ['动画'];
+ if(/游戏|ゲーム|MUGEN|RPG|视觉小说/.test(t))return ['游戏'];
+ if(/语言|工具|字体|转换器|软件/.test(t))return ['工具'];
+ if(/周边|グッズ|挂画|挂历|日历|台历|明信片|徽章|海报|抱枕|挂件|卡片|钥匙扣/.test(t))return ['周边'];
+ if(/插画|画像|图像|插图|角色设定|图集|图包|画集|画册|设定集|绘本|壁纸|イラスト|\bCG\b/i.test(t))return ['图像'];
+ if(/同人誌|同人志|合志|合誌|刊物|杂志|合辑|刊本|本子/.test(t))return ['漫画'];
+ return ['其他']
+}
 function roleStats(rows){
- let byRole=new Map(),all=new Set(),specific=new Set();
- for(let e of rows){
+ // A specific job takes priority over the medium for the same work.
+ const workRoles=new Map(),byRole=new Map(),specific=new Map(),inferred=new Set();
+ for(const e of rows){
   if(e.kind!=='credit'||N[e.b]?.kind!=='work')continue;
-  all.add(e.b);
-  for(let role of explicitRoles(e)){
-   if(!byRole.has(role))byRole.set(role,new Set());
-   byRole.get(role).add(e.b);specific.add(e.b)
+  if(!workRoles.has(e.b))workRoles.set(e.b,new Set());
+  for(const k of explicitRoles(e))workRoles.get(e.b).add(k)
+ }
+ for(const [id,roles] of workRoles){
+  if(!roles.size)inferred.add(id);
+  for(const k of roles.size?roles:mediumRoles(N[id])){
+   if(!byRole.has(k))byRole.set(k,[]);
+   byRole.get(k).push(id);
+   if(roles.size)specific.set(k,(specific.get(k)||0)+1)
   }
  }
- const fields=Object.entries(specialties).filter(([k])=>byRole.has(k)).map(([k])=>[k,[...byRole.get(k)]])
-  .sort((a,b)=>b[1].length-a[1].length);
- let main=fields.filter(r=>r[1].length===fields[0][1].length).map(r=>r[0]);
- if(!main.length)main=['待细分'];
- return {fields,main,other:[...all].filter(k=>!specific.has(k)),count:all.size}
+ const fields=roleOrder.filter(k=>byRole.has(k)).map(k=>[k,byRole.get(k)])
+   .sort(([a,aa],[b,bb])=>bb.length-aa.length||(specific.get(b)||0)-(specific.get(a)||0));
+ return {fields,main:fields.length?[fields[0][0]]:[],inferred,count:workRoles.size}
 }
 function specialtyPanel(c){
  if(!isArtist(c.id))return '';
  let stats=roleStats(c.es.filter(e=>e.a===c.id));
  if(!stats.count)return '';
  let items=stats.fields.map(([label,ids])=>'<span class="fieldChip"><i style="--field:'+specialties[label]+'"></i>' +T(label)+' <b>'+ids.length+'</b></span>').join('');
- if(stats.other.length)items+='<span class="fieldChip"><i style="--field:'+specialties['待细分']+'"></i>'+T('待细分')+' <b>'+stats.other.length+'</b></span>';
+
  return '<section class="bioItem fieldList"><div class="between"><h3>'+T('分工统计')+'</h3><button class="textlink" data-act="fieldStats">'+T('按作品核对')+' ↗</button></div><div class="fieldRow">'+items+'</div></section>'
 }
 function roleBreakdown(id){
  const rows=dataFor(id).es.filter(e=>e.a===id&&e.kind==='credit'),stats=roleStats(rows);
- const sections=[...stats.fields];if(stats.other.length)sections.push(['待细分',stats.other]);
- modal(''+T('分工统计')+' · '+title(id),'<p>'+T('同一作品每类只计一件，多种分工可以分列。彩边取作品最多的类别，并列时分色。白边表示尚未细分，灰边表示按相关贡献收录。仅见作者名或合志名单的作品归入待细分。')+'</p>'+
+ const sections=stats.fields;
+ modal(''+T('分工统计')+' · '+title(id),'<p>'+T('同一作品每类只计一次。分工明确时按分工统计，其余按作品类型统计。并列时优先采用分工明确的作品较多的一类。')+'</p>'+
  sections.map(([r,ids])=>'<details '+(stats.main.includes(r)?'open':'')+'><summary><span class="fieldChip"><i style="--field:'+specialties[r]+'"></i>'+T(r)+' · '+ids.length+'</span></summary>'+
- ids.map(k=>entry(id,k,rows.filter(e=>e.b===k&&(r==='待细分'||explicitRoles(e).includes(r))))).join('')+'</details>').join(''))
+ ids.map(k=>entry(id,k,rows.filter(e=>e.b===k&&(stats.inferred.has(k)||explicitRoles(e).includes(r))))).join('')+'</details>').join(''))
 }
 function artistOf(g,id,prefer=''){
  if(isArtist(id)&&g.graph.has(id))return id;
@@ -144,6 +162,21 @@ function networkName(id,max=17){
  const raw=rawTitle(id).split(' / ')[0],t=showTranslations&&localNames[id]||raw;
  return [...t].length>max?[...t].slice(0,max).join('')+'…':t
 }
+const activityLabel='隐藏十年无新作的创作者';
+const activityHint='从时间轴所选月份回看，满十年没有新作记录的创作者会从图中隐藏。有新作时重新出现。档案和作品始终保留。';
+function activitySwitch(compact=false){
+ if(adminView)return '';
+ const label=T(activityLabel),beta='<small class="betaFlag">Beta</small>';
+ const caption=compact?'<span>'+esc(T('隐藏停更者'))+'<small>'+esc(T('10 年'))+' '+beta+'</small></span>':'<span>'+esc(label)+' '+beta+'</span>';
+ return '<button class="'+(compact?'mapSwitch':'prefRow')+' activitySwitch" type="button" role="switch" data-act="activity" aria-checked="'+hideDormant+'" aria-label="'+esc(label)+' · Beta" title="'+esc(T(activityHint))+'">'+caption+'<i aria-hidden="true"></i></button>'
+}
+function toggleActivity(){
+ if(adminView)return;
+ hideDormant=!hideDormant;
+ savePreference('atlas-hide-dormant',hideDormant?'1':'0');
+ for(const el of $$('[data-act="activity"]'))el.setAttribute('aria-checked',String(hideDormant));
+ if(state.page==='net')redrawTime()
+}
 function networkOptions(){
  const row=(key,label,enabled,desc)=>'<button class="mapSwitch" type="button" role="switch" data-act="'+key+'" aria-checked="'+enabled+'" aria-label="'+esc(label)+'" title="'+esc(desc)+'"><span>'+esc(label)+'</span><i aria-hidden="true"></i></button>';
  const network=state.view==='net';
@@ -151,7 +184,7 @@ function networkOptions(){
  row('netNames',T('显示译名'),showTranslations,T('切换建议译名和原署名，悬停可同时查看'))+
  row('sizeNodes',T('节点大小'),sizeNodes,T('按{0}调整大小，可在筛选中更换依据',T(sizeMetrics[sizeMetric])))+
  row('selectedFace',T('选中头像常显'),keepSelectedFace,T('始终显示选中头像，缩小时仍显示。没有头像时保留首字。')):'')+
- row('dragNodes',T('拖动节点'),dragNodes,T('开启后可单独移动节点。关闭时，从节点或空白处拖动都能平移画布。'))+'</div>'
+ row('dragNodes',T('拖动节点'),dragNodes,T('开启后可单独移动节点。关闭时，从节点或空白处拖动都能平移画布。'))+activitySwitch(true)+'</div>'
 }
 function toggleDragNodes(){
  dragNodes=!dragNodes;
@@ -324,7 +357,7 @@ function artistLayout(social,active,path){
   if(!place)place=[0,occupied.length*103];
   occupied.push(place);
   let stats=roleStats(person.rows);
-  out.set(k,point(k,place[0],place[1],{stats,links:person.contacts.length,outline:outlineFor(k,stats.main[0]),color:D.outlines?.[k]==='edge'?edgeOutline:specialties[stats.main[0]],onPath:path.includes(k),photo:portraitFor(k)}))
+  out.set(k,point(k,place[0],place[1],{stats,links:person.contacts.length,outline:outlineFor(k,stats.main[0]),color:D.outlines?.[k]==='edge'?edgeOutline:(specialties[stats.main[0]]||'#3d4664'),onPath:path.includes(k),photo:portraitFor(k)}))
  }
  return out
 }
@@ -573,19 +606,13 @@ function artistLabel(p){
 }
 function artistBody(p){
  let id=p.id,focus=p.active,r=p.r,c=p.c,photo=p.photo,stats=p.stats,scale=p.ratio,letter=[...networkName(id)][0];
- let core='',text='',w=r-3.2,ring=p.outline||'#ffffff';
+ let core='',text='',w=r-3.2,ring=p.outline||'transparent';
  if(focus||p.onPath||state.pins.includes(id))core+='<circle r="'+(r+9)+'" class="personHalo"/><circle r="'+(r+5)+'" class="personTrace"/>';
  if(p.detail===0){
   core+='<circle r="'+(r+1)+'" fill="'+c+'" stroke="transparent" stroke-width="6" class="mapDot"/>'
  }else{
- if(ring==='#ffffff')core+='<circle r="'+(r+1.8)+'" class="unratedRim"/>';
  core+='<circle r="'+r+'" class="faceBase'+(photo&&p.detail===2?'':' initialDisc')+'" stroke="'+ring+'"/>';
- if(D.outlines?.[id]==='core'&&stats.main.length>1&&p.detail===2){
-  let part=2*Math.PI*r/stats.main.length;
-  stats.main.forEach((k,i)=>{
-   core+='<circle r="'+r+'" transform="rotate('+(i*360/stats.main.length-90)+')" stroke="'+specialties[k]+'" stroke-dasharray="'+part+' '+(2*Math.PI*r-part)+'" class="splitBorder"/>'
-  })
- }
+
  if(photo&&p.detail===2){
   let clip='crop-'+id.replace(/[^\w-]/g,'_'),pos=Number.parseFloat(photo.position||50)/100;
   let extra=Math.max(0,(photo.aspect||1)-1);
@@ -655,10 +682,10 @@ const legendConnections=[
  ['occasion','同场书目','可在筛选里开启，指不同作品列于同一场次。']
 ];
 function legendFields(m){
- const fields=new Set([...m.points.values()].flatMap(t=>t.stats.main));
+ const fields=new Set([...m.points.values()].filter(t=>D.outlines?.[t.id]!=='edge').flatMap(t=>t.stats.main));
  const samples=Object.entries(specialties).filter(([k])=>fields.has(k))
-  .map(([k,color])=>[k==='待细分'?'其他':k,color,'fieldDot']);
- samples.push(['边缘',edgeOutline,'legendRing'],['待细分','#ffffff','legendRing whiteRing']);
+  .map(([k,color])=>[k,color,'fieldDot']);
+ samples.push(['边缘',edgeOutline,'legendRing']);
  return samples.map(([label,color,style])=>'<span class="legendItem"><i aria-hidden="true" class="'+style+'" style="--t:'+color+'"></i>'+esc(T(label))+'</span>').join('')
 }
 function legendLine(mode,label){
@@ -672,8 +699,8 @@ function artistLegend(){
  const fields=legendFields(board.model);
  const rows=legendConnections.map(([mode,label,detail])=>'<div>'+legendLine(mode,label)+'<p>'+esc(T(detail))+'</p></div>').join('');
  modal(T('头像与连线'),'<div class="legendGuide"><section><h3>'+T('头像轮廓')+'</h3><div class="guideFields">'+fields+'</div>'+
-  '<p>'+T('彩边表示当前作品数最多的创作类别，并列时分色。只见署名、分工未明的色点归入「其他」。在档案中点「按作品核对」可查看分工。')+'</p>'+
-  '<p>'+T('灰边「边缘」表示按兽人项目中的具体贡献收录，节点靠近外围。白边「待细分」表示尚未划分收录类别。')+'</p>'+
+  '<p>'+T('头像轮廓取当前作品数最多的类别。打开档案中的「按作品核对」可查看统计依据。')+T('同人志和漫画合并计数。')+'</p>'+
+  '<p>'+T('灰边表示手动标记的边缘创作者。')+'</p>'+
   '<p class="hint">'+T('有署名图、个人站图标或插画横幅时优先显示。首字表示代表图待核。可在右侧切换建议译名和原署名。悬停头像可查看两种写法。')+'</p></section>'+
   '<section><h3>'+T('连线图例')+'</h3><div class="guideLines">'+rows+'</div>'+
   '<p class="hint">'+T('总览优先保留能连起各组的关系。点头像，再点「相关创作者」展开全部可核查的联系人。')+'</p></section>'+

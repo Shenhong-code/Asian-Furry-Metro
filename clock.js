@@ -4,6 +4,39 @@ const clamp=(n,a,b)=>Math.min(b,Math.max(a,n));
 const pad=n=>String(n).padStart(2,'0');
 const cutOff=()=>state.year+(state.month?'-'+pad(state.month):'');
 const monthIndex=()=>12*(state.year-firstYear)+(state.month||12)-1;
+// Count credited releases on the historical clock, independent of display and evidence filters.
+const activityHistory=new WeakMap();
+function inactiveAt(edges,nodes,year,month=0){
+ const cutoff=year*12+(month||12)-1;
+ let index=activityHistory.get(edges);
+ if(!index||index.nodes!==nodes||index.length!==edges.length){
+  const releases=new Map();
+  for(const e of edges){
+   if(e.kind!=='credit'||nodes[e.a]?.kind!=='credit'||nodes[e.b]?.kind!=='work'||
+      !['direct','cross','secondary','seed'].includes(e.status))continue;
+   const parts=/^(\d{4})(?:-(\d{2})(?:-\d{2})?)?$/.exec(e.date||nodes[e.b].date||'');
+   if(!parts)continue;
+   const y=Number(parts[1]),m=Number(parts[2]||12);
+   if(y<firstYear||y>lastYear||m<1||m>12)continue;
+   if(!releases.has(e.a))releases.set(e.a,new Set());
+   releases.get(e.a).add(y*12+m-1)
+  }
+  index={nodes,length:edges.length,releases};activityHistory.set(edges,index)
+ }
+ if(index.cutoff!==cutoff){
+  const hidden=new Set();
+  for(const [id,dates] of index.releases){
+   let last=-1;
+   for(const date of dates)if(date<=cutoff&&date>last)last=date;
+   if(last>=0&&cutoff-last>=120)hidden.add(id)
+  }
+  index.hidden=hidden;index.cutoff=cutoff
+ }
+ return index.hidden
+}
+function hiddenByActivity(){
+ return hideDormant&&!adminView&&state.mode!=='unknown'?inactiveAt(D.edges,N,state.year,state.month):null
+}
 function dateFits(raw,mode=state.mode){
  if(mode==='unknown')return !raw;
  if(!raw)return false;
@@ -86,7 +119,7 @@ function redrawTime(){
  bindClock();
  if(focused)$('#year').focus({preventScroll:true});
  if(!sheetOpen()&&!state.pair.length&&!state.path.length){
-  let es=D.edges.filter(e=>passes(e)),exists=i=>hasStart(i)||es.some(e=>e.a===i||e.b===i);
+  let g=filteredGraph(),es=g.edges,exists=i=>g.graph.has(i);
   if(!exists(state.focus)&&es.length){
    state.focus=[state.preferred,'n3','n331','audie','fox','n344','aero','aur','n351'].find(exists)||es[0].a;state.anchor='';
   }else if(state.preferred&&exists(state.preferred)&&state.preferred!==state.focus){
