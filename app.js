@@ -688,7 +688,7 @@ let readSequence=0,reviewTimer;
 async function readGraph(){
  const seq=++readSequence;
  const [next,names,dict]=await Promise.all([
-  fetch('./data/data.json?v=3a3b682a94d4b54f').then(r=>{if(!r.ok)throw Error(T('无法读取图谱'));return r.json()}),
+  fetch('./data/data.json?v=a436b951b24aebde').then(r=>{if(!r.ok)throw Error(T('无法读取图谱'));return r.json()}),
   fetch('./data/zh-Hans.json?v=492fd1a9001b8609').then(r=>r.ok?r.json():{}).catch(()=>({})),
   fetch('./data/i18n.json?v=62b6dac095702d6e').then(r=>{if(!r.ok)throw Error('Language data unavailable');return r.json()})
  ]);
