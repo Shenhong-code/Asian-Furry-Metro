@@ -114,6 +114,10 @@ function socialGraph(g,withEvents=false){
  }
  for(let e of g.edges){
   if(e.a===e.b)continue;
+  if((e.kind==='bookmark'||e.kind==='follow')&&people.has(e.a)&&people.has(e.b)){
+   const type=e.kind==='bookmark'?T('公开收藏作品'):T('平台关注');
+   record(e.a,e.b).statements.push({a:e.a,b:e.b,entry:e,type,rows:[e]})
+  }
   if(e.kind==='public_remark'&&people.has(e.a)&&people.has(e.b)){
    record(e.a,e.b).statements.push({a:e.a,b:e.b,entry:e,type:/感谢|致谢/.test(e.label)?T('公开致谢'):T('公开提及'),rows:[e]})
   }
@@ -447,9 +451,13 @@ function showConnection(key,drawnPair=null){
   const names=esc(original(x.a))+' → '+esc(original(x.b));
   const item=link?'<p class="siteDirection">'+esc(rawTitle(r.a))+' → '+esc(rawTitle(r.b))+'</p>':'';
   const stamp=[dateText(r.date),esc(T(r.date_kind||'')),day&&day!==r.date?''+T('存档于')+' '+dateText(day):''].filter(Boolean).join(' · ');
-  const direct=link&&href?out(href,stamps?T('打开原站快照'):T('原始链接页')):'';
+  const platform=r.kind==='bookmark'||r.kind==='follow';
+  const direct=(link||platform)&&href?out(href,stamps?T('打开原站快照'):T('原始链接页')):'';
+  const work=r.kind==='bookmark'&&N[r.work];
+  const detail=work?goLink(r.work,title(r.work),'textlink')+' · '+dateText(work.date):
+   platform?esc(r.platform):esc(T(r.label));
   html+='<div class="block directionNote"><h3>'+T(x.type)+'</h3><p>'+names+'</p>'+item+
-   '<p>'+esc(T(r.label))+'</p><small>'+stamp+'</small><div class="row">'+evidence(x.rows)+(direct?' '+direct:'')+'</div></div>'
+   '<p>'+detail+'</p><small>'+(work?esc(r.platform)+' · ':'')+stamp+'</small><div class="row">'+evidence(x.rows)+(direct?' '+direct:'')+'</div></div>'
  }
  if(p.shared.length){
   html+='<h3 class="space">'+T('共同署名')+' · '+p.shared.length+'</h3><p class="hint">'+T('同一部作品的制作名单可以核对两人的分工。合志、合辑还会列出各自独立完成的部分。')+'</p>';
@@ -496,18 +504,20 @@ function contactTypes(p,id){
 function showContacts(id=state.focus,filter='all'){
  let list=contactGraph()?.people.get(id)?.contacts;
  if(!list)return;
- const groups={all:T('全部'),send:T('链出'),receive:T('链入'),mutual:T('互链')};
- const counts={all:list.length,send:0,receive:0,mutual:0};
+ const groups={all:T('全部'),send:T('链出'),receive:T('链入'),mutual:T('互链'),
+  bookmark:T('公开收藏作品'),follow:T('平台关注')};
+ const counts={all:list.length,send:0,receive:0,mutual:0,bookmark:0,follow:0};
  let items=[];
  for(const p of list){
   let dir=webDirection(p,id);
+  for(const k of ['bookmark','follow'])dir[k]=p.statements.some(x=>x.entry.kind===k);
   for(let k of Object.keys(dir))if(dir[k])counts[k]++;
   if(filter==='all'||dir[filter])items.push(p)
  }
  items.sort((a,b)=>b.statements.length-a.statements.length||b.shared.length-a.shared.length||title(other(a,id)).localeCompare(title(other(b,id))));
- const nav=counts.send||counts.receive?'<div class="contactFilters" role="group" aria-label="'+T('按站主友链方向筛选')+'">'+
-  Object.entries(groups).map(([k,label])=>'<button class="chip" data-contact-filter="'+k+'" data-who="'+esc(id)+'" aria-pressed="'+(k===filter)+'"'+(counts[k]?'':' disabled')+'>' +T(label)+' '+counts[k]+'</button>').join('')+'</div>':'';
- modal(T('与 {0} 相连的创作者',title(id)),'<p class="hint">'+(nav?T('以 {0} 的站点为准。链出和链入都包含互链。',esc(title(id))):T('当前范围共 {0} 位。',list.length))+'</p>'+nav+items.map(p=>{
+ const nav=counts.send||counts.receive||counts.bookmark||counts.follow?'<div class="contactFilters" role="group" aria-label="'+T('按关系筛选')+'">'+
+  Object.entries(groups).filter(([k])=>counts[k]).map(([k,label])=>'<button class="chip" data-contact-filter="'+k+'" data-who="'+esc(id)+'" aria-pressed="'+(k===filter)+'"'+(counts[k]?'':' disabled')+'>' +T(label)+' '+counts[k]+'</button>').join('')+'</div>':'';
+ modal(T('与 {0} 相连的创作者',title(id)),'<p class="hint">'+(counts.send||counts.receive?T('以 {0} 的站点为准。链出和链入都包含互链。',esc(title(id))):T('当前范围共 {0} 位。',list.length))+'</p>'+nav+items.map(p=>{
   let k=other(p,id),s=[...contactTypes(p,id),...(p.shared.length?[T('共同署名')+' · '+p.shared.length]:[]),...(p.occasions.length?[T('同场书目')+' · '+p.occasions.length]:[])];
   return '<div class="entry contactEntry"><div>'+goLink(k,title(k),'textlink')+'<small>'+esc(s.join(' · '))+'</small></div><button data-connection="'+esc(p.key)+'" class="linkout">'+T('查看联系')+' ↗</button></div>'
  }).join(''))
@@ -678,7 +688,7 @@ function foldKey(){
 const legendConnections=[
  ['shared','共同署名','两人列在同一件作品的名单里。点线看作品和各自分工。'],
  ['repeat','多次共同署名','能核对两件或更多作品。'],
- ['directed','提及与友链','由发言者指向被提及者，或从留有链接的站主指向目标站主。两边都存有指向对方的链接时标为互链。'],
+ ['directed','箭头方向','箭头从留下记录的人指向对方。公开收藏作品指向该作的作者，平台关注指向被关注者。点线查看提及、友链、收藏或关注的各自出处。'],
  ['occasion','同场书目','可在筛选里开启，指不同作品列于同一场次。']
 ];
 function legendFields(m){
@@ -738,7 +748,7 @@ const areaGroups=[
 function areaFor(id){return D.regions?.[id]?.cluster||'jp'}
 function regionTools(){
  if(state.view!=='net'||!Object.keys(D.regions||{}).length)return '';
- return '<details class="areaNav"><summary aria-label="'+T('地区漫游')+'" title="'+T('移动到其他地区')+'">'+
+ return '<details class="areaNav"><summary aria-label="'+T('地区漫游')+'" title="'+T('选择地区')+'">'+
  '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="m15.7 8.3-2.2 5.2-5.2 2.2 2.2-5.2z"/></svg>'+T('地区')+''+
  '<svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="m3 6 5 5 5-5"/></svg></summary>'+
  '<div class="areaList" role="group" aria-label="'+T('选择地区')+'"></div></details>'
@@ -746,13 +756,16 @@ function regionTools(){
 function regionBoard(){
  const menu=$('.areaList'),pins=$('.areaPins');
  if(!menu||!board?.model.social||!pins)return;
- const data=new Map(areaGroups.map(([id,label,description])=>[id,{id,label:T(label),description:T(description),points:[]}]));
+ const collecting=new Set(D.collectingRegions||[]);
+ const data=new Map(areaGroups.map(([id,label,description])=>[id,{id,label:T(label),description:T(description),collecting:collecting.has(id),points:[]}]));
  for(const point of board.nodes.values())data.get(areaFor(point.id))?.points.push(point);
  board.areas=data;
  const rows=[...data.values()];
- menu.innerHTML=rows.map(r=>'<button type="button" data-cluster="'+r.id+'"'+(r.points.length?'':' disabled')+'><span>'+r.label+'<small>'+r.description+'</small></span><b>'+r.points.length+'</b></button>').join('')+
- '<button type="button" data-cluster="all">'+T('全部地区')+'<b>'+board.nodes.size+'</b></button>';
- pins.innerHTML=rows.filter(r=>r.points.length).map(r=>'<button type="button" data-cluster="'+r.id+'" title="'+T('移到{0}',r.label)+'">'+r.label+' <small>'+r.points.length+'</small></button>').join('');
+ menu.innerHTML=rows.map(r=>r.collecting?
+  '<button type="button" class="collectingRegion" disabled><span>'+r.label+'</span><small>'+T('资料收集中')+'</small></button>':
+  '<button type="button" data-cluster="'+r.id+'"'+(r.points.length?'':' disabled')+'><span>'+r.label+'<small>'+r.description+'</small></span><b>'+r.points.length+'</b></button>').join('')+
+ (rows.filter(r=>!r.collecting).length>1?'<button type="button" data-cluster="all">'+T('全部地区')+'<b>'+board.nodes.size+'</b></button>':'');
+ pins.innerHTML=rows.filter(r=>!r.collecting&&r.points.length).map(r=>'<button type="button" data-cluster="'+r.id+'" title="'+T('移到{0}',r.label)+'">'+r.label+' <small>'+r.points.length+'</small></button>').join('');
  for(let el of pins.children){
   let r=data.get(el.dataset.cluster);
   r.el=el;
@@ -787,6 +800,10 @@ function positionAreas(){
  }
 }
 function visitGroup(group){
+ if(D.collectingRegions?.includes(group)){
+  const row=areaGroups.find(([id])=>id===group);
+  return toast((row?T(row[1])+' · ':'')+T('资料收集中'))
+ }
  const menu=$('.areaNav');
  if(menu?.open){menu.open=false;menu.firstElementChild.focus({preventScroll:true})}
  if(!board?.areas||!board.model.social)return;

@@ -45,7 +45,7 @@ function nodeAllowed(n){
  return !!n&&!state.excluded.includes(n.id)&&(state.adult||!isNsfw(n.id))&&(!state.core||n.scope!=='related')
 }
 function passes(e,profile=false){
- if(!nodeAllowed(N[e.a])||!nodeAllowed(N[e.b])||(e.work&&N[e.work]&&!nodeAllowed(N[e.work])))return false;
+ if(!nodeAllowed(N[e.a])||!nodeAllowed(N[e.b])||((e.kind==='bookmark'||e.work&&N[e.work])&&!nodeAllowed(N[e.work])))return false;
  if(['rejected','unknown','conflict'].includes(e.status))return false;
  if(e.status==='candidate'&&!state.candidates)return false;
  if(state.strength==='strict'&&e.status!=='direct')return false;
@@ -381,7 +381,7 @@ function compare(){
  let [a,b]=state.pair.length?state.pair:[state.focus,state.focus==='n331'?'midori':'n331'];
  modal(T('找一条可查的路径'),'<div class="tags">'+[['teaf','Teaf → Shig'],['aero','Aerogryph → 冬風書館'],['kk','ぱりぽい → 智也'],['mid','みどりのはら → Shig']].map(([id,t])=>'<button data-preset="'+id+'" class="chip">'+t+'</button>').join('')+
  '<label for="from">'+T('起点')+'</label><input id="from" class="input" list="names" value="'+esc(title(a))+'"><label for="to">'+T('终点')+'</label><input class="input" list="names" id="to" value="'+esc(title(b))+'">'+namesList()+
- '<label for="via">'+T('允许经过')+'</label>'+select('via',state.via,[['credits',T('共享署名')],['all',T('创作、隶属与出链')],['links',T('旧页出链及迁移 · 仅顺向')]])+
+ '<label for="via">'+T('允许经过')+'</label>'+select('via',state.via,[['credits',T('共享署名')],['all',T('创作、隶属与出链')],['links',T('友链、迁址、收藏和关注 · 仅顺向')]])+
  '<label><input type="checkbox" id="hidekg" '+(state.excluded.includes('n3')?'checked':'')+'> '+T('临时移除四葉かげろう / kagerow')+'</label><p class="hint">'+T('按关系步数找最短路径。长度相同时优先全程有原页的路线。同场、同平台和公开谈话不参与捷径。候选与原页条件在筛选中设置。')+'</p><div class="row">'+btn('find',T('计算路径'),'path','btn primary')+btn('filter',T('更多筛选'))+'</div><div id="error" class="accent"></div>')
 }
 function storage(){try{return JSON.parse(localStorage.getItem('kemono-saved-v2')||'[]').filter(x=>validState(restoreIds(x?.state)))}catch{return []}}
@@ -439,8 +439,9 @@ function aboutProject(){
  $('#main').innerHTML='<article class="aboutPage"><div class="aboutLead"><span class="liveTag"><i></i>'+T('持续更新中')+'</span>'+
   '<h1>'+T('从一个署名，走进当年的创作网络。')+'</h1>'+
   '<p>'+T('一册合志的封底、一张唱片的制作名单、一排个人网站的横幅，都可能是今天还能找到某位创作者的地方。我们把这些散落的名字和作品放在同一张图上，试着还原亚洲兽圈早期的创作往来。')+'</p></div>'+
+  (['cn','kr','other'].every(k=>D.collectingRegions?.includes(k))?'<p class="collectionNote">'+T('目前开放日本篇。中国、韩国和其他地区的资料仍在收集中。')+'</p>':'')+
   '<div class="aboutStats">'+[['2000 — 2015','创作年份'],[count('credit'),'署名节点'],[count('work'),'收录作品']].map(([value,key])=>'<div><strong>'+value+'</strong><span>'+T(key)+'</span></div>').join('')+'</div>'+
-  [['一条线能告诉我们什么？','实线表示两人曾在同一件作品里署名。点开它，能看到谁画了封面、谁写了故事，或谁为哪一首曲子编了曲。箭头从公开提及他人的作者或留下友链的站主出发，指向对方。'],
+  [['一条线能告诉我们什么？','实线连接在同一部作品中署名的人。点开连线可以核对分工。箭头标出公开提及、友链、作品收藏和平台关注的方向。快照日期表示当天已能看到这条记录。'],
    ['这里的时间','时间轴从 2000 年到 2015 年，默认累计显示。选一个月份，看看当时已经发表了什么。头像用一张有代表性的图，可能拍摄或绘制于更晚的年份。'],
    ['记录的空白','只在会场分发的漫画、亲手缝制的兽装、已经关闭的个人站，留下的痕迹尤其少。图上记录的是能找到出处的创作与往来。有人只为一件兽人作品供过稿，署名本身无法说明他如何看待自己的身份。']].map(([heading,body])=>'<section><h2>'+T(heading)+'</h2><p>'+T(body)+'</p></section>').join('')+
   projectContact()+
@@ -549,7 +550,7 @@ function invoke(a){
   let path=D.essays[state.story].path;
   let y=firstYear;
   for(let i=1;i<path.length;i++){
-   let es=pairEdges(D.edges,path[i-1],path[i]).filter(e=>!['link','move','response'].includes(e.kind)||e.a===path[i-1]);
+   let es=pairEdges(D.edges,path[i-1],path[i]).filter(e=>!['link','move','response','bookmark','follow'].includes(e.kind)||e.a===path[i-1]);
    y=Math.max(y,Math.min(...es.filter(e=>e.date).map(e=>+e.date.slice(0,4))))
   }
   return change({...structuredClone(initial),year:clamp(y,firstYear,lastYear),story:state.story,view:'metro',path,focus:path[0],preferred:path[0]});
@@ -665,7 +666,7 @@ function restore(){
  try{
   const value=decodeURIComponent(location.hash.slice(1));
   const area=/^area\/(all|jp|cn|kr|other)\/2015$/.exec(value);
-  if(area&&!adminView){requestedArea=area[1];startMap(requestedArea);return}
+  if(area&&!adminView){requestedArea=area[1];startMap(D.collectingRegions?.includes(requestedArea)?'':requestedArea);return}
   if(['about','archive','notes'].includes(value)){state={...initial,page:value};return}
   const direct=/^(profile|net|metro|works|review)\/([\w.-]+)\/(20\d{2})(?:-(0[1-9]|1[0-2]))?$/.exec(value);
   let obj;
@@ -687,9 +688,9 @@ let readSequence=0,reviewTimer;
 async function readGraph(){
  const seq=++readSequence;
  const [next,names,dict]=await Promise.all([
-  fetch('./data/data.json?v=e21aa4be02a82ce5').then(r=>{if(!r.ok)throw Error(T('无法读取图谱'));return r.json()}),
-  fetch('./data/zh-Hans.json?v=eec00b761a0d5cf3').then(r=>r.ok?r.json():{}).catch(()=>({})),
-  fetch('./data/i18n.json?v=1ee7d4449f721514').then(r=>{if(!r.ok)throw Error('Language data unavailable');return r.json()})
+  fetch('./data/data.json?v=3a3b682a94d4b54f').then(r=>{if(!r.ok)throw Error(T('无法读取图谱'));return r.json()}),
+  fetch('./data/zh-Hans.json?v=492fd1a9001b8609').then(r=>r.ok?r.json():{}).catch(()=>({})),
+  fetch('./data/i18n.json?v=62b6dac095702d6e').then(r=>{if(!r.ok)throw Error('Language data unavailable');return r.json()})
  ]);
  if(seq!==readSequence)return false;
  D=next;N=dico(D.nodes);E=dico(D.edges);S=dico(D.sources);P=dico(D.profiles);hansNames=names;atlasTexts=dict;

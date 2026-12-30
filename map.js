@@ -13,9 +13,9 @@ function shortest(edges,start,end,via='all'){
  for(let e of edges){
   if(['event','listing','public_remark'].includes(e.kind))continue;
   if(via==='credits'&&!['credit','candidate'].includes(e.kind))continue;
-  if(via==='links'&&!['link','move'].includes(e.kind))continue;
+  if(via==='links'&&!['link','move','bookmark','follow'].includes(e.kind))continue;
   add(e.a,e.b,e);
-  if(!['link','move','response'].includes(e.kind))add(e.b,e.a,e);
+  if(!['link','move','response','bookmark','follow'].includes(e.kind))add(e.b,e.a,e);
  }
  let q=[[start]],seen=new Set([start]);
  for(let p of q){let a=p.at(-1);if(a===end)return p;
@@ -23,7 +23,7 @@ function shortest(edges,start,end,via='all'){
  return [];
 }
 function pairEdges(edges,a,b){return edges.filter(e=>(e.a===a&&e.b===b)||(e.a===b&&e.b===a))}
-function connected(edges,ids){return ids.every((id,i)=>i===0||pairEdges(edges,ids[i-1],id).some(e=>!['link','move','response'].includes(e.kind)||e.a===ids[i-1]))}
+function connected(edges,ids){return ids.every((id,i)=>i===0||pairEdges(edges,ids[i-1],id).some(e=>!['link','move','response','bookmark','follow'].includes(e.kind)||e.a===ids[i-1]))}
 
 const shortLabels={n3:'四葉かげろう',n331:'Teaf',n330:'も～っと！かげろーまっしぐら。',n104:'Re:SPEC',n333:'Ferir',n334:'☆をかけるアドベンチャー',
  n8:'クロノアファンディスク',n32:'クロノアファンディスク 2',n57:'クロノアファンディスク 3',

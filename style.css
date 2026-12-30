@@ -790,7 +790,10 @@ button.jacket.pick :is(img,.archiveView){max-height:min(127px,17vh);width:auto;m
 .areaList{position:absolute;top:calc(100% + 8px);left:0;min-width:231px;padding:5px;overflow:auto;max-height:min(355px,calc(100dvh - 295px));overscroll-behavior:contain}
 .areaList button{display:flex;justify-content:space-between;align-items:center;width:100%;text-align:left;gap:16px;padding:9px 12px;line-height:1.33;border-radius:7px}
 .areaList button:disabled{opacity:.5}
-.areaList button:last-child{border-top:1px solid #eee3cd;border-radius:0 0 7px 7px;margin-top:3px}
+.areaList .collectingRegion:disabled{opacity:1;color:#61584f;cursor:default;background:transparent}
+.areaList .collectingRegion small{color:#8f4929;font-weight:500;margin:0;line-height:1.45;text-align:end}
+.aboutPage .collectionNote{margin:12px 0 0;color:#8f4929;font-size:1rem;line-height:1.65}
+.areaList button[data-cluster="all"]{border-top:1px solid #eee3cd;border-radius:0 0 7px 7px;margin-top:3px}
 .areaList button small{display:block;font-size:12px;color:#766653;margin-top:3px}
 .areaList b,.areaPins small{font-family:system-ui,sans-serif;font-variant-numeric:tabular-nums;font-weight:500;color:#785b41;font-size:12px}
 .areaPins{position:absolute;inset:0;pointer-events:none;overflow:hidden;z-index:1}
