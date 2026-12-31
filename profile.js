@@ -334,6 +334,7 @@ function closeSheet(){
  if(!sheetOpen())return;
  let el=$('#sheet');el.classList.remove('open');el.hidden=true;el.innerHTML='';
  state.card=false;sheetStack=[];sheetMode='front';sheetCat='全部';
+
  if(model?.social&&model.root&&!isArtist(state.focus))state.focus=state.preferred=model.root;
  let node=document.querySelector('.stop[data-node="'+CSS.escape(state.focus)+'"]');
  node?.focus({preventScroll:true})
@@ -345,9 +346,12 @@ function showSheet(id,prev=false){
  if(!prev){sheetMode='front';sheetCat='全部'}
  if(!state.anchor)state.anchor=model?.root||state.focus;
  state.focus=id;state.preferred=id;state.card=true;
- if(board?.model.social){
+ if(window.atlasReview?.browsing?.()){
+  // The queue owns the open dossier. Keep the map in place until explicit navigation.
+ }else if(board?.model.social){
   state.anchor=isArtist(id)?id:model.root;
-  updateCanvas(true);ensureArtistInView()
+  updateCanvas(true);ensureArtistInView();
+  $('#sheet .reader')?.focus({preventScroll:true});return
  }else if(board&&!board.nodes.has(id)){
   state.anchor='';state.path=[];state.pair=[];updateCanvas(false)
  }else if(board){

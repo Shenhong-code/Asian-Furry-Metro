@@ -72,6 +72,7 @@ function metro(g,root,expanded,path){
  let points=new Map(),rails=[],lines=[];
  let put=(k,x,y,extra={})=>{if(!points.has(k))points.set(k,point(k,x,y,extra));return points.get(k)};
  let route=path.length>1;
+ const vertical=route&&!expanded&&typeof innerWidth!=='undefined'&&innerWidth<=680;
  let all=g.near(root),works=all.filter(k=>N[k].kind==='work'&&g.between(root,k).some(e=>e.a===root&&['credit','circle','creator'].includes(e.kind))).sort(ordered);
  let byWorks=!route&&works.length>0&&['credit','circle'].includes(N[root].kind);
  let stations=route?path:byWorks?works:nearSort(g,root);
@@ -86,12 +87,13 @@ function metro(g,root,expanded,path){
  lines.push({id:root,color:lineColor,name:mainName,count:show.length,total:stations.length});
  for(let i=0;i<horizon.length;i++){
   let k=horizon[i],x=start+width*i,y=(i===up||i===up+1)?-58:18;
-  put(k,x,y,{main:true,badge:i===0&&!route,ls:[0],color:lineColor,heading:i%2===0?-1:1});
+  if(vertical){x=0;y=(i-(horizon.length-1)/2)*85}
+  put(k,x,y,{main:true,badge:i===0&&!route,ls:[0],color:lineColor,heading:i%2===0?-1:1,onPath:route,vertical});
   if(!i)continue;
   let prev=horizon[i-1],es=route?g.between(prev,k):byWorks?[...(i>1?g.between(root,prev):[]),...g.between(root,k)]:g.between(root,k);
   let skip=i>1?stations.indexOf(k)-stations.indexOf(prev)-1:0;
   let info=route?'按选定路线换乘，原始方向见下方。':byWorks?mainName+'的作品按资料日期排列。'+(skip>0?'此段另有 '+skip+' 站，可展开全部。':''):mainName+' · 以'+title(root)+'为共同入口。';
-  rails.push({a:prev,b:k,es,color:lineColor,info,metro:true})
+  rails.push({a:prev,b:k,es,color:lineColor,info,metro:true,step:route})
  }
  let used=new Set(horizon),branches=0;
  let goals=horizon.length>=8?[2,4,7,8]:horizon.length>4?[1,3,horizon.length-1]:[1,2,0];
@@ -101,7 +103,7 @@ function metro(g,root,expanded,path){
   goals=[...new Set([...taken,...goals])]
  }
  let wished={n328:'amane',n330:'n331',r15:'shig',n57:'n9',r16:'midori',n8:'n9'};
- let intervals=[],maxBranches=expanded?9:3;
+ let intervals=[],maxBranches=expanded?9:route?0:3;
  for(let i of [...new Set([...goals,...horizon.map((_,j)=>j)])]){
   if(branches===maxBranches)break;
   if(i<0||i>=horizon.length||(!i&&!route))continue;
@@ -150,6 +152,40 @@ function metro(g,root,expanded,path){
 
 
 let camera={x:0,y:0,z:1},motion=null,board=null,movedNodes=new Map(),labelContext;
+// Store layout and manual offsets in the original frame. Only the network
+// has a bearing. Its camera and point positions turn around the screen centre.
+let networkAngle=0;
+function wrapAngle(angle){
+ const r=angle%360;
+ return r>180?r-360:r<=-180?r+360:r
+}
+function rotatePoint(x,y,degrees){
+ const radians=degrees*Math.PI/180,c=Math.cos(radians),s=Math.sin(radians);
+ return [c*x-s*y,s*x+c*y]
+}
+function orientNodes(nodes,degrees,grid){
+ if(!degrees)return;
+ grid.clear();
+ for(const p of nodes.values()){
+  [p.x,p.y]=rotatePoint(p.x,p.y,degrees);
+  insertArtist(grid,p);p.cell=artistCellKey(p.x,p.y)
+ }
+}
+function angleReadout(angle){
+ const button=$('[data-act="levelMap"]');
+ if(!button)return;
+ button.hidden=!angle||!board?.model.social;
+ if(!button.hidden)button.lastElementChild.textContent=Math.round(angle)+'°'
+}
+function turnNetwork(delta){
+ if(!board?.model.social)return;
+ stopMotion();
+ networkAngle=wrapAngle(networkAngle+delta);
+ [camera.x,camera.y]=rotatePoint(camera.x,camera.y,delta);
+ orientNodes(board.nodes,delta,packedBoards.get(board.nodes).grid);
+ board.viewport=null;
+ paintBoard();angleReadout(networkAngle)
+}
 const XY=v=>Number(v.toFixed(2));
 function labelWidth(s,size,bold){
  if(!labelContext)labelContext=document.createElement('canvas').getContext('2d');
@@ -168,7 +204,9 @@ function makeBoard(model,width,height){
   let delta=movedNodes.get(state.view+'-'+key)||[0,0],active=key===(model.social?model.root:state.focus);
   let r=model.metro?(p.interchange?12:8):creatorRadius(p);
   let x=p.x*dx+delta[0],y=p.y*dy+delta[1],c=p.color||colorOf(N[key].kind);
-  nodes.set(key,{...p,x,y,r,c,active,origin:[x-delta[0],y-delta[1]]})
+  const origin=[x-delta[0],y-delta[1]];
+  if(model.social&&networkAngle)[x,y]=rotatePoint(x,y,networkAngle);
+  nodes.set(key,{...p,x,y,r,c,active,origin})
  }
  let labels=new Map();
  return {nodes,labels,width,height,model}
@@ -203,7 +241,7 @@ function arrangeMetroLabels(nodes,model,width,height){
   }
   let h=ls.length*(size+4)+(markedNsfw(p.id)?16:0),gap=p.r+(model.metro?9:p.active?12:6),vx=gap+w/2,vy=gap+h/2;
   const loc={s:[0,vy],n:[0,-vy],e:[vx,0],w:[-vx,0],se:[vx-4,vy-5],sw:[4-vx,vy-5],ne:[vx-4,5-vy],nw:[4-vx,5-vy]};
-  let tryDirs=model.metro?(p.heading===-1?['n','s','ne','nw','se','sw']:['s','n','se','sw','ne','nw']):p.active?['s','n','e','w','sw','se','nw','ne']:['s','n','e','w','ne','se','sw','nw'];
+  let tryDirs=p.vertical?(p.heading===-1?['w','e']:['e','w']):model.metro?(p.heading===-1?['n','s','ne','nw','se','sw']:['s','n','se','sw','ne','nw']):p.active?['s','n','e','w','sw','se','nw','ne']:['s','n','e','w','ne','se','sw','nw'];
   let best,rank=Infinity;
   for(let [j,d] of tryDirs.entries()){
    let [x,y]=loc[d],b=rect(p.x+x,p.y+y,w,h);
@@ -259,17 +297,20 @@ function drawWire(i){
   }
   tip=arrow(b)+(l.es.some(e=>e.a===b.id)?arrow(a):'')
  }
- let cls='wire '+(l.metro?'lineWire':l.step?'stepWire':l.priority?'nearWire':'farWire');
+ let cls='wire '+(l.metro?'lineWire':l.priority?'nearWire':'farWire')+(l.step?' stepWire':'');
  if(l.es.some(e=>['candidate','secondary','conflict'].includes(e.status)))cls+=' weak';
  let name=l.es.map(e=>title(e.a)+' → '+title(e.b)+' · '+T(e.label)).join(' / ');
  return '<g data-proof="'+i+'" class="'+cls+'" style="--rail:'+(l.color||'')+'" role="button" aria-label="'+esc(name)+'" tabindex="0">'+
   '<path class="railStroke" d="'+d+'"/>'+tip+'<path d="'+d+'" class="hitWire"/></g>'
 }
+function routeNumber(n,x,y){
+ return '<g class="routeNumber" aria-hidden="true" transform="translate('+XY(x)+' '+XY(y)+')"><circle r="10"/><text text-anchor="middle" y="4">'+n+'</text></g>'
+}
 function drawStop(p){
  if(board.model.social)return artistStop(p);
  let c=p.c,id=p.id,focus=id===state.focus,l=board.labels.get(id),r=p.r,badge=!!p.badge;
  let core='',txt='',want=p.ls?.[0]||0;
- let classes='stop '+N[id].kind+(focus?' selected':'')+(badge?' plaque':'');
+ let classes='stop '+N[id].kind+(focus?' selected':'')+(badge?' plaque':'')+(p.onPath?' onRoute':'');
  if(badge){
   let name=briefTitle(id,9),w=Math.max(87,labelWidth(name,15,true)+47);
   core='<rect x="'+(-w/2)+'" y="-17" width="'+w+'" height="34" rx="17" fill="var(--point)"/>'+
@@ -279,7 +320,8 @@ function drawStop(p){
   if(focus)core='<rect x="'+(-w/2-5)+'" y="-22" width="'+(w+10)+'" height="44" rx="22" class="plateHalo"/>'+core
  }else{
   if(focus)core+='<circle r="'+(r+9)+'" class="halo"/><circle r="'+(r+4.5)+'" class="ring"/>';
-  if(p.interchange)core+='<circle r="13" fill="#fffbee" stroke="#593925" stroke-width="2.8"/><circle r="7" fill="#fffcef" stroke="var(--point)" stroke-width="3.2"/>';
+  if(p.stepNumber)core+=routeNumber(p.stepNumber,0,0);
+  else if(p.interchange)core+='<circle r="13" fill="#fffbee" stroke="#593925" stroke-width="2.8"/><circle r="7" fill="#fffcef" stroke="var(--point)" stroke-width="3.2"/>';
   else if(board.model.metro)core+='<circle r="'+r+'" fill="#fffbee" stroke="var(--point)" stroke-width="3.6"/>';
   else{
    let special=id===board.model.root;
@@ -324,7 +366,8 @@ function indexBoard(ring){
 // Keep stable keyboard targets for the full map. Only create faces and names in an
 // overscanned window, so following an author does not fetch every portrait in the archive.
 function updateArtistWindow(layout=false){
- if(!board?.model.social||board.nodes.size<180||adminView||(!layout&&!board.stops))return;
+ if(!board?.model.social||board.nodes.size<180||(!layout&&!board.stops))return;
+ const markers=window.atlasReview?.markers;
  const z=camera.z,cx=-camera.x/z,cy=-camera.y/z,w=board.width/z,h=board.height/z;
  const old=board.viewport;
  if(!layout&&old&&Math.abs(cx-old.x)+w*.5<=old.w&&Math.abs(cy-old.y)+h*.5<=old.h&&z<old.z*1.6)return;
@@ -332,7 +375,7 @@ function updateArtistWindow(layout=false){
  // Include displaced labels, large nodes and their hit targets.
  const side=view.w+300/z+72,top=view.h+216/z+72;
  for(const p of board.nodes.values()){
-  const outside=!p.active&&!p.onPath&&(Math.abs(p.x-cx)>side||Math.abs(p.y-cy)>top);
+  const outside=!p.active&&!p.onPath&&!markers?.has(p.id)&&(Math.abs(p.x-cx)>side||Math.abs(p.y-cy)>top);
   if(outside===p.parked)continue;
   p.parked=outside;
   if(layout)continue;
@@ -387,7 +430,7 @@ function paintBoard(fixedId=''){
     [...board.nodes.values()].every(p=>p.r===board.stops.get(p.id).r)){
   refreshArtists()
  }else{
-  ring.innerHTML='<g class="roads">'+board.model.rails.map((_,i)=>drawWire(i)).join('')+'</g><g class="stops">'+[...board.nodes.values()].sort((a,b)=>Number(a.active)-Number(b.active)).map(drawStop).join('')+'</g>';
+  ring.innerHTML='<g class="roads">'+board.model.rails.map((_,i)=>drawWire(i)).join('')+'</g><g class="stops">'+[...board.nodes.values()].sort((a,b)=>Number(!!a.onPath)-Number(!!b.onPath)||Number(a.active)-Number(b.active)).map(drawStop).join('')+'</g>';
   board.translations=showTranslations;
   indexBoard(ring)
  }
@@ -408,28 +451,31 @@ function drawOverview(layer,w,h){
  }
  const ctx=canvas.getContext('2d');
  ctx.setTransform(1,0,0,1,0,0);ctx.clearRect(0,0,w,h);
- const z=camera.z;
+ const z=camera.z,far=z<.30,wide=z<.15;
  ctx.setTransform(z,0,0,z,w/2+camera.x,h/2+camera.y);
  const minX=(-w/2-camera.x)/z-96,maxX=(w/2-camera.x)/z+96,minY=(-h/2-camera.y)/z-96,maxY=(h/2-camera.y)/z+96;
  for(const r of board.model.rails){
+  if(far&&r.detail)continue;
   const a=board.nodes.get(r.a),b=board.nodes.get(r.b);
   if(Math.min(a.x,b.x)>maxX||Math.max(a.x,b.x)<minX||Math.min(a.y,b.y)>maxY||Math.max(a.y,b.y)<minY)continue;
   const dx=b.x-a.x,dy=b.y-a.y,d=Math.max(1,Math.hypot(dx,dy));
   const bend=(hashText(r.a+r.b)%2?-1:1)*Math.min(32/d,.087);
-  const strong=r.priority||r.step;
-  ctx.lineWidth=(strong?1.9:1.3)/z;
-  ctx.strokeStyle=r.mode==='directed'?'#bd3a62':strong?'#aa765d':'#ac9f94';
-  ctx.globalAlpha=r.distance>600?.34:strong?.88:.68;
+  ctx.lineWidth=(r.step||!far?r.ink.width:Math.max(.63,r.ink.width*(wide?.5:.7)))/z;
+  ctx.strokeStyle=r.ink.color;
+  ctx.globalAlpha=r.ink.alpha*(board.model.path.length>1&&!r.step?.15:far&&!r.step&&!r.priority?.81:1);
+  if(r.mode==='occasion')ctx.setLineDash([4/z,6/z]);
   ctx.beginPath();ctx.moveTo(a.x,a.y);
-  ctx.quadraticCurveTo((a.x+b.x)/2-dy*bend,(a.y+b.y)/2+dx*bend,b.x,b.y);ctx.stroke()
+  ctx.quadraticCurveTo((a.x+b.x)/2-dy*bend,(a.y+b.y)/2+dx*bend,b.x,b.y);ctx.stroke();
+  if(r.mode==='occasion')ctx.setLineDash([])
  }
  ctx.globalAlpha=1;
  for(const p of board.nodes.values()){
   if(p.x<minX||p.x>maxX||p.y<minY||p.y>maxY)continue;
   const radius=p.r*p.ratio;
+  ctx.globalAlpha=board.model.path.length>1&&!p.onPath?.23:1;
   ctx.beginPath();ctx.arc(p.x,p.y,radius,0,Math.PI*2);ctx.fillStyle=p.c;ctx.fill();
-  if(p.active){
-   ctx.strokeStyle='#f5c054';ctx.lineWidth=3/z;ctx.stroke();
+  if(p.active||p.onPath){
+   ctx.strokeStyle=p.onPath?'#c64c1e':'#f5c054';ctx.lineWidth=3/z;ctx.stroke();
    const image=board.stops.get(p.id).el.querySelector('image');
    if(image&&keepSelectedFace){
     ctx.save();ctx.clip();
@@ -447,6 +493,10 @@ const layerSize=1.5;
 function applyCamera(preview=false){
  const group=board?.world;if(!group?.isConnected)return;
  const svg=group.ownerSVGElement,layer=svg.parentElement,base=board.baseCamera;
+ if(board.model.social){
+  const density=camera.z<.15?'wide':camera.z<.30?'far':'local';
+  if(group.dataset.density!==density)group.dataset.density=density
+ }else if(group.dataset.density)delete group.dataset.density;
  const {width:w,height:h}=board;
  const x=XY(camera.x+w/2),y=XY(camera.y+h/2),k=base?camera.z/base.z:1;
  const dx=base?camera.x-base.x*k:0,dy=base?camera.y-base.y*k:0;
@@ -510,6 +560,25 @@ function zoomAt(factor,x,y){
 function scaleMap(factor,x=board.width/2,y=board.height/2,preview=false){
  stopMotion();zoomAt(factor,x,y);applyCamera(preview)
 }
+function visitStep(id){
+ const p=board?.nodes.get(id);
+ if(!p?.onPath)return;
+ const z=Math.max(camera.z,.92);
+ flyCamera({x:-p.x*z,y:-p.y*z,z})
+}
+function fitPath(animate=true){
+ if(!board?.model.path?.length)return;
+ const pts=board.model.path.map(id=>board.nodes.get(id)).filter(Boolean);
+ if(!pts.length)return;
+ const x=pts.map(p=>p.x),y=pts.map(p=>p.y);
+ const l=Math.min(...x),r=Math.max(...x),t=Math.min(...y),b=Math.max(...y);
+ const {width:w,height:h}=board,vertical=pts[0].vertical;
+ const side=vertical?Math.min(140,w*.38):Math.min(137,w*.21);
+ const top=Math.min(h*.39,Math.max(144,($('.pathCrumb')?.offsetHeight||0)+105)),bottom=Math.min(h*.23,92);
+ const z=clamp(Math.min((w-side*2)/Math.max(1,r-l),(h-top-bottom)/Math.max(1,b-t)),1/65536,1.15);
+ const view={x:-(r+l)*.5*z,y:(top-bottom)*.5-(b+t)*.5*z,z};
+ if(animate)flyCamera(view);else camera=view
+}
 function resetMap(){
  if(!board||!board.nodes.size)return;
  if(board.areas)return visitGroup('all');
@@ -523,7 +592,20 @@ function bindPan(stage){
  const pointers=new Map();
  let drag=null,suppress=false,frame=0,changedNode='',box;
  const tip=$('.mapTip');
- let anchoredTip=null;
+ let anchoredTip=null,litId='',lit=[];
+ // Only touch the hovered creator's drawn links. No full-map query during a drag.
+ function traceNode(id){
+  if(litId===id)return;
+  for(const el of lit)el.classList.remove('traced');
+  lit=[];litId=id;
+  if(!id||!board?.model.social)return;
+  for(const i of board.stops?.get(id)?.edges||[]){
+   const r=board.model.rails[i];
+   if(r.mode!=='directed'&&r.bond.level<3)continue;
+   const el=board.wires[i];
+   el.classList.add('traced');lit.push(el)
+  }
+ }
  // A clipped HTML layer gives the compositor a bounded overscan area.
  const svg=stage.querySelector('#chart'),layer=document.createElement('div');
  const margin=(layerSize-1)*50;
@@ -532,12 +614,13 @@ function bindPan(stage){
  const dots=document.createElement('div');
  dots.className='mapGrid';
  svg.before(dots,layer);layer.append(svg);
- function hideTip(){anchoredTip=null;if(tip&&!tip.hidden)tip.hidden=true}
+ function hideTip(){traceNode('');anchoredTip=null;if(tip&&!tip.hidden)tip.hidden=true}
  function showTip(el,e){
   if(!el||!tip||drag||e.pointerType==='touch'||$('#sheet')?.classList.contains('open')){hideTip();return}
   // Creator cards are anchored to a stationary icon, not the pointer.
   if(!tip.hidden&&anchoredTip===el&&!motion)return;
   anchoredTip=null;
+  traceNode(el.dataset.node||'');
   let text='',names='';
   if(el.dataset.node){
    let id=el.dataset.node;
@@ -550,7 +633,9 @@ function bindPan(stage){
     const stats=p?.stats||roleStats(board.model.g.edges.filter(r=>r.a===id));
     const contacts=board.model.social?.people.get(id)?.contacts.length;
     text=(contacts!=null?T('连接 {0} 人',contacts)+'　':'')+T('作品 {0} 件',stats.count);
-    text+='\n'+(stats.fields.length?stats.fields.map(([k,v])=>T(k)+' '+v.length).join(' · '):T('暂无作品分类'))
+    const arrows=board.model.arrowCounts?.get(id);
+    if(arrows)text+='\n'+arrows;
+    text+='\n'+(stats.fields.length?stats.fields.map(([k,v])=>roleLabel(k)+' '+v.length).join(' · '):T('暂无作品分类'))
    }
    let shared=p?.ls||[];
    if(shared.length>1)text+='　'+T('换乘')+' '+shared.map(i=>board.model.lines[i].name).join(' / ')
@@ -587,16 +672,48 @@ function bindPan(stage){
   const l=board.labels.get(p.id);
   if(l){l.x+=x-p.x;l.y+=y-p.y}
   p.x=x;p.y=y;changedNode=p.id;
-  movedNodes.set(state.view+'-'+p.id,[x-p.origin[0],y-p.origin[1]]);
+  const [u,v]=board.model.social&&networkAngle?rotatePoint(x,y,-networkAngle):[x,y];
+  movedNodes.set(state.view+'-'+p.id,[u-p.origin[0],v-p.origin[1]]);
   const view=board.stops.get(p.id);
   view.el.setAttribute('transform','translate('+XY(x)+' '+XY(y)+')');
   view.x=x;view.y=y;
   for(const i of view.edges)moveWire(i)
  }
+ // During a right drag, move the wire layer and simple dots together.
+ // Each portrait, name and review badge keeps its screen orientation.
+ function beginTurn(){
+  if(board.level!==mapLevel())paintBoard();
+  else applyCamera();
+  const world=board.world,upright=[];
+  for(const view of board.stops.values()){
+   if(view.detail===2||view.label||view.el.classList.contains('onRoute')||view.el.hasAttribute('aria-description'))
+    upright.push([view.el,view.el.getAttribute('transform')])
+  }
+  const pins=board.areaPins;
+  if(pins)pins.style.visibility='hidden';
+  drag.preview={world,base:world.getAttribute('transform'),upright,pins};
+  stage.style.cursor='ew-resize'
+ }
+ function previewTurn(){
+  if(board!==drag.owner)return;
+  const {world,base,upright}=drag.preview,degrees=drag.angle;
+  world.setAttribute('transform','rotate('+degrees+' '+board.width/2+' '+board.height/2+') '+base);
+  for(const [el,translate] of upright)el.setAttribute('transform',translate+' rotate('+(-degrees)+')');
+  angleReadout(wrapAngle(networkAngle+degrees))
+ }
+ function finishTurn(){
+  const {world,base,upright,pins}=drag.preview;
+  if(pins)pins.style.visibility='';
+  if(board!==drag.owner)return;
+  world.setAttribute('transform',base);
+  for(const [el,translate] of upright)el.setAttribute('transform',translate);
+  turnNetwork(drag.angle)
+ }
  function renderFrame(){
   frame=0;
   if(!stage.isConnected||!board)return;
-  if(drag?.point&&drag.moving)moveNode();
+  if(drag?.turn&&drag.moving)previewTurn();
+  else if(drag?.point&&drag.moving)moveNode();
   else applyCamera(true)
  }
  function queueFrame(){if(!frame)frame=requestAnimationFrame(renderFrame)}
@@ -623,8 +740,11 @@ function bindPan(stage){
   for(const id of pointers.keys())capture(id)
  }
  stage.ondragstart=e=>e.preventDefault();
+ stage.oncontextmenu=e=>{if(board?.model.social&&e.button===2)e.preventDefault()};
  stage.onpointerdown=e=>{
-  if(!board||e.button!==0&&e.button!==1)return;
+  const turn=e.button===2&&e.pointerType==='mouse'&&board?.model.social;
+  if(!board||drag?.turn||turn&&pointers.size||!turn&&e.button!==0&&e.button!==1)return;
+  if(turn){e.preventDefault();capture(e.pointerId)}
   flush();pause();stopMotion();hideTip();
   pointers.set(e.pointerId,{x:e.clientX,y:e.clientY});
   if(pointers.size>1){
@@ -634,7 +754,7 @@ function bindPan(stage){
   const target=e.target.closest('[data-node],[data-proof]');
   const key=dragNodes&&!e.shiftKey&&e.button===0&&target?.dataset.node;
   const pose=key&&board.nodes.get(key);
-  drag={id:e.pointerId,point:pose&&{id:key,x:pose.x,y:pose.y},x:e.clientX,y:e.clientY,
+  drag={id:e.pointerId,turn,owner:board,point:pose&&{id:key,x:pose.x,y:pose.y},x:e.clientX,y:e.clientY,
         cx:camera.x,cy:camera.y,moving:false,threshold:e.pointerType==='touch'?7:4,
         tap:e.pointerType==='touch'&&target,start:e.timeStamp}
  };
@@ -650,10 +770,12 @@ function bindPan(stage){
   }else{
    const dx=pos.x-drag.x,dy=pos.y-drag.y;
    if(!drag.moving){
-    if(dx*dx+dy*dy<drag.threshold**2)return;
-    startMoving();drag.moving=true
+    if(dx*dx+(drag.turn?0:dy*dy)<drag.threshold**2)return;
+    startMoving();drag.moving=true;
+    if(drag.turn)beginTurn()
    }
-   if(drag.point){drag.dx=dx;drag.dy=dy}
+   if(drag.turn)drag.angle=Math.round(dx*.5)%360;
+   else if(drag.point){drag.dx=dx;drag.dy=dy}
    else{camera.x=drag.cx+dx;camera.y=drag.cy+dy}
   }
   queueFrame()
@@ -678,7 +800,8 @@ function bindPan(stage){
   if(frame){cancelAnimationFrame(frame);frame=0;if(drag.point&&drag.moving)moveNode()}
   const tap=!suppress&&e.timeStamp-drag.start<600&&drag.tap;
   board.interacting=false;
-  if(changedNode)paintBoard(changedNode);
+  if(drag.turn&&drag.moving)finishTurn();
+  else if(changedNode)paintBoard(changedNode);
   else if(drag.moving)applyCamera();
   changedNode='';stage.style.cursor='';drag=null;
   // Chrome can omit the native click when a tap follows a swipe immediately.
@@ -697,6 +820,7 @@ function bindPan(stage){
   suppress=false
  },true);
  stage.onkeydown=e=>{
+  if(drag?.turn)return;
   let target=e.target.closest('[data-node],[data-proof]');
   if(target&&['Enter',' '].includes(e.key)){e.preventDefault();target.dispatchEvent(new MouseEvent('click',{bubbles:true}));return}
   if(e.key==='Home'){e.preventDefault();recenter();return}
@@ -728,11 +852,15 @@ function drawMap(m,es,preserve=false){
  }
  board=makeBoard(m,stage.clientWidth,stage.clientHeight);
  board.world=stage.querySelector('.world');board.scale=$('.zoomPct');
+ board.world.classList.toggle('showPath',m.path.length>1);
  if(!preserve){
   camera={x:0,y:0,z:1};
   if(innerWidth<850)camera.z=.85;
   if(m.path.length&&m.path.length>6&&innerWidth>=1160)camera.z=.86;
-  if(m.social&&m.root&&m.points.has(m.root))recenter(false);
+  if(m.path.length>1){
+   if(m.social)settleBoard(board.nodes,m,mapLevel());
+   fitPath(false)
+  }else if(m.social&&m.root&&m.points.has(m.root))recenter(false);
   else if(m.metro&&state.focus===m.root&&m.points.size>2&&!m.path.length&&
      (innerWidth<900||board.width/2+board.nodes.get(m.root)?.x<80)){
    // Start a narrow display near the beginning of the main line. Leave the
@@ -746,6 +874,7 @@ function drawMap(m,es,preserve=false){
   }else if(m.metro&&(innerWidth<900||state.focus!==m.root)&&!m.path.length&&m.points.has(state.focus))recenter(false)
  }
  paintBoard();
+ angleReadout(networkAngle);
  keyPanel(m);
  regionBoard();
 }

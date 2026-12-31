@@ -5,20 +5,24 @@ const isArtist=id=>N[id]?.kind==='credit'&&!N[id].collective&&!N[id].unresolved_
 const portraitFor=id=>D.portraits?.[id]||P[id]?.avatar||null;
 // Visual fields share a warm family. The legend order is independent of the tie-break order.
 const specialties={
- '图像':'#d23d28','漫画':'#941d38','动画':'#e8694f','装帧':'#bb416d',
- '音乐':'#325fc7','音声':'#544a9f','游戏':'#8146b8','工具':'#334c65','文字':'#be7300',
- '兽装':'#a65311','造型':'#7a3340','周边':'#885332','其他':'#634354'
+ '图像':'#d23d28','漫画':'#941d38','动画':'#bb416d',
+ '音乐':'#325fc7','音声':'#544a9f','游戏':'#8146b8','工具':'#334c65','文字':'#188349',
+ '兽装':'#dc7000','造型':'#0089b0','周边':'#885332','其他':'#634354'
 };
 const roleOrder=['音乐','图像','游戏','漫画','装帧','文字','动画','周边','工具','音声','兽装','造型','其他'];
 const edgeOutline='#747680';
+const edgeRoles=new Set(['装帧']);
+const isEdgeCreator=id=>D?.outlines?.[id]==='edge'||D?.networkJobs?.[id]==='边缘';
+const roleLabel=k=>T(k==='造型'?'立体造型':k);
+const roleColor=role=>edgeRoles.has(role)?edgeOutline:specialties[role];
 function outlineFor(id,role){
- if(D.outlines?.[id]==='edge')return edgeOutline;
- return specialties[role]||'transparent'
+ if(isEdgeCreator(id))return edgeOutline;
+ return specialties[role]||specialties[D.networkJobs?.[id]]||'transparent'
 }
 function explicitRoles(r){
  let s=r.label||'',list=[];
  if(/音乐|作词|编曲|配乐|演唱|混音|主唱|和声|作曲|演奏|歌唱|乐曲|作編曲|调声|音频母带|补词|译词|填词|声源提供|声源（本版|声库发布|声库制作|声库企划|原音设定|(?:UST|MIDI) 工程/.test(s))list.push('音乐');
- if(/^画$|^彩色扉页$|插画|插图|画师|图像|绘画|绘制|绘图|壁纸|背景图|图画|原画|绘本|角色设定图|立绘(?:绘制|设计|$)|角色设计|线稿|社团目录图|上色|贺图|卷首彩页|^封面$/.test(s))list.push('图像');
+ if(/^画$|^彩色扉页$|插画|插图|画师|图像|绘画|绘制|绘图|壁纸|背景图|图画|原画|绘本|角色设定图|立绘(?:绘制|设计|$)|角色设计|服装设计|衣装设计|衣装デザイン|像素画|线稿|社团目录图|上色|贺图|卷首彩页|^封面$/.test(s))list.push('图像');
  if(/^游戏(?:$|制作|数据|谱面|导演|设计|平衡|企划|开发)|プログラム|程序|角色制作|场景制作|RPG 制作|谱面制作/.test(s))list.push('游戏');
  if(/漫画/.test(s)||(/编绘/.test(s)&&/漫画/.test(N[r.b]?.media||'')))list.push('漫画');
  if(/小说|短篇文字|诗歌|诗作|脚本|剧本|编剧|剧情事件文本|故事原作|续写.*对白|界面翻译|中文翻译/.test(s))list.push('文字');
@@ -68,13 +72,30 @@ function roleStats(rows){
  }
  const fields=roleOrder.filter(k=>byRole.has(k)).map(k=>[k,byRole.get(k)])
    .sort(([a,aa],[b,bb])=>bb.length-aa.length||(specific.get(b)||0)-(specific.get(a)||0));
- return {fields,main:fields.length?[fields[0][0]]:[],inferred,count:workRoles.size}
+ const primary=fields.find(([name])=>!edgeRoles.has(name));
+ return {fields,main:fields.length?[primary?.[0]||'边缘']:[],inferred,count:workRoles.size}
+}
+// Classify once per revision before filtering. A temporary filter must
+// never demote a contributor with other work to a binding-only role.
+function indexNetworkJobs(edges){
+ const rows=new Map(),jobs=Object.create(null);
+ for(const e of edges){
+  if(e.kind!=='credit'||!isArtist(e.a)||N[e.b]?.kind!=='work'||!e.date||
+     e.date<'2000'||e.date>'2015-12-31'||['candidate','rejected','unknown','conflict'].includes(e.status))continue;
+  if(!rows.has(e.a))rows.set(e.a,[]);
+  rows.get(e.a).push(e)
+ }
+ for(const [id,works] of rows){
+  const stats=roleStats(works);
+  if(stats.fields.some(([name])=>edgeRoles.has(name)))jobs[id]=stats.main[0]
+ }
+ return jobs
 }
 function specialtyPanel(c){
  if(!isArtist(c.id))return '';
  let stats=roleStats(c.es.filter(e=>e.a===c.id));
  if(!stats.count)return '';
- let items=stats.fields.map(([label,ids])=>'<span class="fieldChip"><i style="--field:'+specialties[label]+'"></i>' +T(label)+' <b>'+ids.length+'</b></span>').join('');
+ let items=stats.fields.map(([label,ids])=>'<span class="fieldChip"><i style="--field:'+roleColor(label)+'"></i>' +roleLabel(label)+' <b>'+ids.length+'</b></span>').join('');
 
  return '<section class="bioItem fieldList"><div class="between"><h3>'+T('分工统计')+'</h3><button class="textlink" data-act="fieldStats">'+T('按作品核对')+' ↗</button></div><div class="fieldRow">'+items+'</div></section>'
 }
@@ -82,7 +103,7 @@ function roleBreakdown(id){
  const rows=dataFor(id).es.filter(e=>e.a===id&&e.kind==='credit'),stats=roleStats(rows);
  const sections=stats.fields;
  modal(''+T('分工统计')+' · '+title(id),'<p>'+T('同一作品每类只计一次。分工明确时按分工统计，其余按作品类型统计。并列时优先采用分工明确的作品较多的一类。')+'</p>'+
- sections.map(([r,ids])=>'<details '+(stats.main.includes(r)?'open':'')+'><summary><span class="fieldChip"><i style="--field:'+specialties[r]+'"></i>'+T(r)+' · '+ids.length+'</span></summary>'+
+ sections.map(([r,ids])=>'<details '+(stats.main.includes(r)||stats.main[0]==='边缘'?'open':'')+'><summary><span class="fieldChip"><i style="--field:'+roleColor(r)+'"></i>'+roleLabel(r)+' · '+ids.length+'</span></summary>'+
  ids.map(k=>entry(id,k,rows.filter(e=>e.b===k&&(stats.inferred.has(k)||explicitRoles(e).includes(r))))).join('')+'</details>').join(''))
 }
 function artistOf(g,id,prefer=''){
@@ -96,7 +117,7 @@ function artistOf(g,id,prefer=''){
  return [...g.graph.keys()].find(isArtist)||''
 }
 const duoKey=(a,b)=>a<b?a+'~'+b:b+'~'+a;
-function socialGraph(g,withEvents=false){
+function socialGraph(g,withEvents=false,eventYear=''){
  let people=new Map(),pairs=new Map(),works=new Map(),members=new Map(),events=new Map(),owners=new Map();
  function record(a,b){
   let key=duoKey(a,b);
@@ -112,7 +133,7 @@ function socialGraph(g,withEvents=false){
   if(people.has(e.a))people.get(e.a).rows.push(e);
   if(e.kind==='credit'&&people.has(e.a)&&N[e.b].kind==='work')add(works,e.b,e.a,e);
   if(e.kind==='owner'&&people.has(e.a))add(owners,e.b,e.a,e);
-  if(e.kind==='event'&&withEvents)add(events,e.a,e.b,e)
+  if(e.kind==='event'&&withEvents&&(!eventYear||e.date?.slice(0,4)===eventYear))add(events,e.a,e.b,e)
  }
  for(let [work,participants]of works){
   let ids=[...participants.keys()];
@@ -177,11 +198,14 @@ function networkName(id,max=17){
 }
 const activityLabel='隐藏十年无新作的创作者';
 const activityHint='从时间轴所选月份回看，满十年没有新作记录的创作者会从图中隐藏。有新作时重新出现。档案和作品始终保留。';
-function activitySwitch(compact=false){
+function prefSwitch(key,label,value,hint='',filter=false){
+ const desc=hint?'<small id="info-'+key+'">'+esc(T(hint))+'</small>':'';
+ return '<button class="prefRow'+(key==='activity'?' activitySwitch':'')+'" type="button" role="switch" data-'+(filter?'filter':'act')+'="'+key+'" aria-label="'+esc(T(label))+'" aria-checked="'+value+'"'+
+  (hint?' aria-describedby="info-'+key+'"':'')+'><span>'+esc(T(label))+desc+'</span><i aria-hidden="true"></i></button>'
+}
+function activitySwitch(){
  if(adminView)return '';
- const label=T(activityLabel),beta='<small class="betaFlag">Beta</small>';
- const caption=compact?'<span>'+esc(T('隐藏停更者'))+'<small>'+esc(T('10 年'))+' '+beta+'</small></span>':'<span>'+esc(label)+' '+beta+'</span>';
- return '<button class="'+(compact?'mapSwitch':'prefRow')+' activitySwitch" type="button" role="switch" data-act="activity" aria-checked="'+hideDormant+'" aria-label="'+esc(label)+' · Beta" title="'+esc(T(activityHint))+'">'+caption+'<i aria-hidden="true"></i></button>'
+ return prefSwitch('activity',activityLabel,hideDormant,activityHint)
 }
 function toggleActivity(){
  if(adminView)return;
@@ -191,39 +215,37 @@ function toggleActivity(){
  if(state.page==='net')redrawTime()
 }
 function networkOptions(){
+ if(!adminView)return '';
  const row=(key,label,enabled,desc)=>'<button class="mapSwitch" type="button" role="switch" data-act="'+key+'" aria-checked="'+enabled+'" aria-label="'+esc(label)+'" title="'+esc(desc)+'"><span>'+esc(label)+'</span><i aria-hidden="true"></i></button>';
  const network=state.view==='net';
  return '<div class="networkOptions" role="group" aria-label="'+(network?T('关系网显示'):T('地铁线'))+'">'+(network?
  row('netNames',T('显示译名'),showTranslations,T('切换建议译名和原署名，悬停可同时查看'))+
  row('sizeNodes',T('节点大小'),sizeNodes,T('按{0}调整大小，可在筛选中更换依据',T(sizeMetrics[sizeMetric])))+
  row('selectedFace',T('选中头像常显'),keepSelectedFace,T('始终显示选中头像，缩小时仍显示。没有头像时保留首字。')):'')+
- row('dragNodes',T('拖动节点'),dragNodes,T('开启后可单独移动节点。关闭时，从节点或空白处拖动都能平移画布。'))+activitySwitch(true)+'</div>'
+ row('dragNodes',T('拖动节点'),dragNodes,T('开启后可单独移动节点。关闭时，从节点或空白处拖动都能平移画布。'))+'</div>'
 }
 function toggleDragNodes(){
  dragNodes=!dragNodes;
  savePreference('atlas-drag-nodes',dragNodes?'1':'0');
- $('[data-act=dragNodes]').setAttribute('aria-checked',String(dragNodes))
+ $('[data-act=dragNodes]')?.setAttribute('aria-checked',String(dragNodes))
 }
 function setNetNames(value){
  showTranslations=value;
  try{localStorage.setItem('atlas-net-names',value?'1':'0')}catch{}
 }
 function toggleNetNames(){
- if(!board?.model.social)return;
  setNetNames(!showTranslations);
- $('[data-act=netNames]').setAttribute('aria-checked',String(showTranslations));
- $('.mapTip').hidden=true;paintBoard()
+ $('[data-act=netNames]')?.setAttribute('aria-checked',String(showTranslations));
+ if(state.page==='net'&&board?.model.social){$('.mapTip').hidden=true;paintBoard()}
 }
 function setSelectedFace(value){
  keepSelectedFace=value;
  try{localStorage.setItem('atlas-selected-face',value?'1':'0')}catch{}
 }
 function toggleSelectedFace(){
- if(!board?.model.social)return;
  setSelectedFace(!keepSelectedFace);
- $('[data-act=selectedFace]').setAttribute('aria-checked',String(keepSelectedFace));
- $('.mapTip').hidden=true;
- paintBoard()
+ $('[data-act=selectedFace]')?.setAttribute('aria-checked',String(keepSelectedFace));
+ if(state.page==='net'&&board?.model.social){$('.mapTip').hidden=true;paintBoard()}
 }
 function setSizing(value,metric=sizeMetric){
  sizeNodes=value;
@@ -350,6 +372,7 @@ function settleBoard(nodes,model,level,fixedId=''){
   const pt=openArtistPoint(grid,p,p.x,p.y);
   p.x=pt.x;p.y=pt.y;insertArtist(grid,p);p.cell=artistCellKey(p.x,p.y)
  }
+ orientNodes(nodes,networkAngle,grid);
  packedBoards.set(nodes,{key,grid})
 }
 function artistLayout(social,active,path){
@@ -370,7 +393,9 @@ function artistLayout(social,active,path){
   if(!place)place=[0,occupied.length*103];
   occupied.push(place);
   let stats=roleStats(person.rows);
-  out.set(k,point(k,place[0],place[1],{stats,links:person.contacts.length,outline:outlineFor(k,stats.main[0]),color:D.outlines?.[k]==='edge'?edgeOutline:(specialties[stats.main[0]]||'#3d4664'),onPath:path.includes(k),photo:portraitFor(k)}))
+  if(stats.main[0]==='边缘'&&D.networkJobs?.[k])stats.main=[D.networkJobs[k]];
+  const outline=outlineFor(k,stats.main[0]);
+  out.set(k,point(k,place[0],place[1],{stats,links:person.contacts.length,outline,color:outline==='transparent'?'#3d4664':outline,onPath:path.includes(k),photo:portraitFor(k)}))
  }
  return out
 }
@@ -381,6 +406,99 @@ function linkReading(pair){
  for(let e of pair.occasions)es.push(...e.rows);
  return [...new Map(es.map(x=>[x.id,x])).values()]
 }
+// Relationship tiers describe visible public records. Never use layout distance,
+// personal names, or an unfiltered list of participants to infer collaboration.
+const relationNames=['','同场发行','共同参与或关注','共同创作','往来与友链'];
+const partIndexes=new WeakMap();
+function sharedParts(row){
+ const samples=D.samples;
+ if(!samples?.length)return [];
+ let index=partIndexes.get(samples);
+ if(!index){
+  index=new Map();
+  for(const s of samples)if(s.id?.startsWith('parts-')&&s.pieces?.length)index.set(s.id.slice(6),s.pieces);
+  partIndexes.set(samples,index)
+ }
+ const items=index.get(row.work);
+ if(!items)return [];
+ const a=row.a[0].a,b=row.b[0].a;
+ return items.filter(x=>x.people.includes(a)&&x.people.includes(b))
+}
+function collaboration(row){
+ // A specific track, chapter, or explicitly shared task outranks a whole-volume roster.
+ if(sharedParts(row).length)return '同项署名';
+ const media=N[row.work]?.media||'';
+ if(row.a.some(x=>x.contributionTitle&&row.b.some(y=>x.contributionTitle===y.contributionTitle)))return '同项署名';
+ if(/合志|合輯|合辑|选集|合集|总集|画集|卡牌|纸牌|选曲/.test(media))return '';
+ const roles=rows=>rows.filter(e=>e.status==='direct'||e.status==='cross').map(e=>e.label||'').join('、');
+ const a=roles(row.a),b=roles(row.b);
+ if(!a||!b)return '';
+ const both=(r,s)=>r.test(a)&&s.test(b)||s.test(a)&&r.test(b);
+ if(both(/合绘|合写|合作绘制/,/合绘|合写|合作绘制|小说|作画/))return '共同执笔';
+ if((/小说/.test(media)||row.size===2&&/漫画|同人[志誌]/.test(media))&&both(/小说|原作|原案|脚本|执笔/,/插画|插图|配图|作画|绘图|漫画绘制/))return '文字与绘制';
+ // A lead and a contributor share the actual production. Two separate guests
+ // in the same game, anthology or cast do not acquire a direct tie this way.
+ if(/游戏|视觉小说|动画|广播剧/.test(media)&&both(/游戏制作|游戏开发|导演|制作总指挥|动画制作|音声剧制作|主剧本|RPG 制作/,/作曲|音乐|脚本|剧本|作画|配音|程序|角色设计|绘制|协力|音效|分镜/))return '制作分工';
+ if(/BMS|原创音乐视频|网络原创曲|UTAU|动画|^音乐$/.test(media)&&
+   both(/作曲|编曲|原创音乐|音乐改编|调声|视频制作|动画|三维建模/,/作词|作曲|编曲|调声|歌唱|演唱|混音|插画|插图|配音|动画|影像|视频|建模|音效|音乐|绑定/))return '制作分工';
+ if(/兽装/.test(media)&&both(/制作/,/设计|制版|缝制|造型/))return '制作分工';
+ return ''
+}
+function relationOf(pair){
+ if(pair.relation)return pair.relation;
+ let level=1,reason='同场发行',value=10;
+ const offer=(tier,why,weight)=>{
+  if(weight>value){level=tier;reason=why;value=weight}
+ };
+ let joined=0;
+ for(const row of pair.shared){
+  const why=collaboration(row);
+  if(why){joined++;offer(3,why,64)}
+  else offer(2,'共同署名',38)
+ }
+ // Count distinct works independently in each direction. Extra snapshots,
+ // links or aliases must not inflate the score.
+ let links=0,signal=0,bookmarks;
+ for(const x of pair.statements){
+  const e=x.entry,dir=x.a===pair.a?1:2;
+  if(e.kind==='bookmark'){
+   if(!bookmarks)bookmarks=[new Set(),new Set()];
+   if(e.work)bookmarks[dir-1].add(e.work);
+   offer(2,'公开收藏作品',26)
+  }else if(e.kind==='follow')offer(2,'平台关注',37);
+  else if(e.kind==='link'){
+   links|=dir;
+   offer(4,links===3?'互挂友链':'站主友链',links===3?96:82)
+  }else if(e.kind==='public_remark'){
+   const label=e.label||'';
+   if(/感谢|致谢|赠图|赠画|赠作|赠礼|题赠|回礼|回赠|回应留言|公开回应|朋友兼对手|绘图交流|师徒/.test(label)){
+    offer(4,/感谢|致谢/.test(label)?'公开致谢':'公开交流',87)
+   }else if(/合绘|合写|合著|共同绘制|共同发起|合办本刊|合作告知|介绍合作作者|回顾合作|谈及再次合作|绘制小说插图|游戏供曲|指名合作|为对方的小说绘制/.test(label))offer(3,'合作记录',68);
+   else offer(2,'公开提及',36)
+  }
+ }
+ const counts=bookmarks?bookmarks.map(s=>s.size):null;
+ if(counts){
+  const bonus=n=>n===0?0:n===1?1:n===2?5:7;
+  signal=bonus(counts[0])+bonus(counts[1])
+ }
+ const repeats=Math.min(4,Math.max(0,pair.shared.length-1));
+ value+=Math.min(12,signal+repeats*2+Math.min(3,Math.max(0,joined-1)));
+ return pair.relation={level,reason,value,counts,joined}
+}
+function relationText(pair){
+ const r=relationOf(pair),type=T(relationNames[r.level]),source=T(r.reason);
+ return type===source?type:type+' · '+source
+}
+function railInk(bond,priority,step,distance,directed){
+ // Use the same width for the SVG and the low-cost canvas preview while dragging.
+ const width=[0,1.04,1.24,2.24,2.88][bond.level];
+ const extra=Math.max(0,bond.value-[0,10,26,64,82][bond.level]);
+ const base=['','#978c9d',directed?'#847780':'#a39587','#4a55a0','#9c294f'][bond.level];
+ const color=step?'#c64c1e':priority&&bond.level===2?'#966543':base;
+ const alpha=step||priority?1:distance>590?(bond.level>=3?.60:.38):[0,.50,.62,.90,.92][bond.level];
+ return {width:step?4.5:width+Math.min(.35,extra*.016)+(priority?.30:0),color,alpha}
+}
 function routeRelation(pair){
  let direction=pair.statements[0],one=!!direction;
  let a=one?direction.a:pair.a,b=one?direction.b:pair.b;
@@ -388,62 +506,91 @@ function routeRelation(pair){
  let mode=one?'directed':pair.shared.length>1?'repeat':pair.shared.length?'shared':'occasion';
  return {a,b,mode,mutual}
 }
+// Keep every component connected, even at maximum zoom-out. Additional local
+// lines appear as space becomes available. Expanded and path views are explicit.
 function selectSocialLinks(social,points,root,path,expanded){
- let edges=[],count=new Map(),parent=new Map(),rails=[];
- let stepKeys=new Set(path.slice(1).map((k,i)=>duoKey(k,path[i])));
- for(let c of social.pairs.values()){
-  let {a,b,mode,mutual}=routeRelation(c),p=points.get(a),q=points.get(b);
-  let distance=Math.hypot(p.x-q.x,p.y-q.y),single=c.shared.length===1;
-  let rarity=single?Math.min(2.1,1+4/c.shared[0].size):1;
-  let score=(distance+45)/(Math.pow(1+c.shared.length,.68)*rarity);
-  if(mode==='occasion')score*=3.8;
-  let item={a,b,mode,score,distance,mutual,pair:c,step:stepKeys.has(c.key),priority:a===root||b===root};
-  edges.push(item)
+ const edges=[],count=new Map(),parent=new Map(),rails=[];
+ const stepKeys=new Set(path.slice(1).map((k,i)=>duoKey(k,path[i])));
+ const threshold=adminView||state.occasions?1:state.minRelation||2;
+ for(const pair of social.pairs.values()){
+  const bond=relationOf(pair);
+  if(bond.level<threshold&&!stepKeys.has(pair.key))continue;
+  const {a,b,mode,mutual}=routeRelation(pair),p=points.get(a),q=points.get(b);
+  const distance=Math.hypot(p.x-q.x,p.y-q.y);
+  // Limit the attraction of one repeated credit or a roster with many participants.
+  const weight=1+Math.min(4,pair.shared.length)*.09+(mode==='directed'?.27:0)+(mutual?.10:0)+
+   (bond.level===3?.32:bond.level===4?.22:0);
+  edges.push({a,b,mode,score:(distance+20)/weight,distance,mutual,pair,bond,
+   step:stepKeys.has(pair.key),priority:a===root||b===root})
  }
- edges.sort((a,b)=>a.score-b.score||a.pair.key.localeCompare(b.pair.key));
- const group=k=>{let j=k;while(parent.has(j))j=parent.get(j);while(parent.has(k)){let v=parent.get(k);parent.set(k,j);k=v}return j};
+ edges.sort((a,b)=>a.score-b.score||(a.pair.key<b.pair.key?-1:1));
+ const group=k=>{let j=k;while(parent.has(j))j=parent.get(j);while(parent.has(k)){const v=parent.get(k);parent.set(k,j);k=v}return j};
  const degree=k=>count.get(k)||0;
- const insert=r=>{
+ const insert=(r,detail=0)=>{
   if(r.keep)return;
-  let u=group(r.a),v=group(r.b);if(u!==v)parent.set(v,u);
-  for(let k of [r.a,r.b])count.set(k,degree(k)+1);
-  r.keep=true;r.es=linkReading(r.pair);rails.push(r)
+  const u=group(r.a),v=group(r.b);if(u!==v)parent.set(v,u);
+  for(const k of [r.a,r.b])count.set(k,degree(k)+1);
+  r.keep=true;r.detail=detail;r.es=linkReading(r.pair);
+  r.ink=railInk(r.bond,r.priority,r.step,r.distance,r.mode==='directed');
+  rails.push(r)
  };
- for(let r of edges)if(r.mode==='directed'||r.step)insert(r);
+
+ for(const r of edges)if(r.step)insert(r);
+ // Kruskal's forest on real links only. Event hints never displace a collaboration.
+ for(const r of edges)if(r.mode!=='occasion'&&group(r.a)!==group(r.b))insert(r);
  if(state.occasions){
-  let linked=new Set();
-  for(let r of edges)if(r.mode==='occasion'&&(r.priority||!linked.has(r.a)||!linked.has(r.b))){
-   insert(r);linked.add(r.a);linked.add(r.b)
+  const seen=new Set();
+  for(const r of edges)if(r.mode==='occasion'&&((r.priority&&expanded)||(!seen.has(r.a)&&!seen.has(r.b)))){
+   insert(r);seen.add(r.a);seen.add(r.b)
   }
  }
- for(let r of edges)if(group(r.a)!==group(r.b))insert(r);
- for(let r of edges){
-  let {a,b,mode,priority,distance}=r;
-  if(priority&&(expanded||distance<354||r.pair.shared.length>=5||portraitFor(a)&&portraitFor(b)&&distance<570))insert(r);
-  else if(expanded&&distance<350&&degree(a)<6&&degree(b)<6)insert(r);
-  else if(mode==='repeat'&&distance<259&&degree(a)<4&&degree(b)<4)insert(r);
-  else if(mode==='shared'&&distance<235&&Math.max(degree(a),degree(b))<3&&Math.min(degree(a),degree(b))<2)insert(r)
+ let extraFocus=0;
+ for(const r of edges){
+  if(r.keep||r.mode==='occasion')continue;
+  const {a,b,mode,priority,distance}=r,high=Math.max(degree(a),degree(b));
+  // In a dedicated contact or collaboration view, show every qualifying pair.
+  if(threshold>=3||priority&&expanded)insert(r);
+  else if(priority&&extraFocus<7&&distance<(r.bond.level>=3||mode==='directed'?560:360)){insert(r,1);extraFocus++}
+  else if((mode==='directed'||r.bond.level>=3)&&distance<440&&high<7)insert(r,1);
+  else if(mode==='repeat'&&distance<275&&high<4)insert(r,1);
+  else if(mode==='shared'&&distance<225&&high<3&&Math.min(degree(a),degree(b))<2)insert(r,1)
  }
- rails.sort((a,b)=>Number(a.priority)-Number(b.priority)||Number(a.step)-Number(b.step));
+ rails.sort((a,b)=>Number(a.step)-Number(b.step)||Number(a.priority)-Number(b.priority)||a.bond.level-b.bond.level);
  return rails
 }
 function network(g,requested,expanded,pins,path){
  let root=artistOf(g,state.focus,requested);
  let peoplePath=path.filter(isArtist);
- let social=socialGraph(g,state.occasions);
+ const eventYear=!adminView&&state.occasions?String(state.year):'';
+ let social=socialGraph(g,state.occasions,eventYear);
  let points=artistLayout(social,root,peoplePath);
  // A mixed pair keeps all its non-adult evidence, including independent site links.
  // Profile facts and the node count/size are unaffected by this drawing preference.
- let links=displayPreferences.links?social:socialGraph({...g,edges:g.edges.filter(e=>!adultConnection(e))},state.occasions);
+ let links=displayPreferences.links?social:socialGraph({...g,edges:g.edges.filter(e=>!adultConnection(e))},state.occasions,eventYear);
  let rails=selectSocialLinks(links,points,root,peoplePath,expanded);
- return {root,path:peoplePath,g,social,points,rails,ids:[...points.keys()],total:social.people.get(root)?.contacts.length||0}
+ const arrowCounts=new Map();
+ for(const person of links.people.values()){
+  if(person.contacts.some(c=>c.statements.length)){
+   const contacts=person.contacts.filter(c=>c.statements.length&&(adminView||relationOf(c).level>=(state.minRelation||2)));
+   if(contacts.length)arrowCounts.set(person.id,directionCounts({id:person.id,contacts}))
+  }
+ }
+ return {root,path:peoplePath,g,social,points,rails,arrowCounts,ids:[...points.keys()],total:social.people.get(root)?.contacts.length||0}
+}
+function directionCounts(person){
+ let out=0,incoming=0;
+ for(const pair of person.contacts){
+  if(pair.statements.some(x=>x.a===person.id))out++;
+  if(pair.statements.some(x=>x.b===person.id))incoming++
+ }
+ return out||incoming?T('指向 {0} 人 · 来自 {1} 人',out,incoming):''
 }
 function pairSummary(c){
  let d=routeRelation(c),s=[];
- if(c.statements.length)s.push(...contactTypes(c,d.a));
+ if(c.statements.length)s.push(...contactTypes(c,d.a).filter(t=>!t.endsWith(T(relationOf(c).reason))));
  if(c.shared.length)s.push(T('共同署名')+' · '+c.shared.length);
  if(c.occasions.length)s.push(T('同场书目')+' · '+c.occasions.length);
- return title(d.a)+(d.mode==='directed'?(d.mutual?' ↔ ':' → '):' · ')+title(d.b)+'\n'+s.join('　')+
+ return title(d.a)+(d.mode==='directed'?(d.mutual?' ↔ ':' → '):' · ')+title(d.b)+'\n'+relationText(c)+'\n'+s.join('　')+
   (c.shared.length?'\n'+c.shared.slice(0,3).map(w=>(markedNsfw(w.work)?'NSFW · ':'')+briefTitle(w.work,24)).join(' / '):'')
 }
 function showConnection(key,drawnPair=null){
@@ -451,6 +598,14 @@ function showConnection(key,drawnPair=null){
  if(!p)return;
  let d=routeRelation(p);
  let html='<div class="pairIntro">'+goLink(d.a)+'<span>'+(d.mode==='directed'?(d.mutual?'↔':'→'):T('与'))+'</span>'+goLink(d.b)+'</div>';
+ const bond=relationOf(p);
+ html+='<p class="relationBadge tone'+bond.level+'">'+esc(relationText(p))+'</p>';
+ if(bond.counts){
+  for(const [i,k] of [p.a,p.b].entries())if(bond.counts[i]){
+   html+='<p class="bookmarkCount">'+esc(T('{0} 收藏了 {1} 的 {2} 件不同作品',title(k),title(i?p.a:p.b),bond.counts[i]))+'</p>'
+  }
+  html+='<p class="hint">'+esc(T('每个方向按作品去重，前三件逐次加强连线。其余收藏照常列出。'))+'</p>'
+ }
  const evidence=(es,label=T('核对出处'))=>'<button class="textlink" data-edges="'+esc(es.map(x=>x.id).join(','))+'">' +T(label)+' ↗</button>';
  for(let x of p.statements){
   const r=x.entry,link=r.kind==='link',source=S[r.refs?.[0]],href=source?.actual||source?.url;
@@ -474,8 +629,9 @@ function showConnection(key,drawnPair=null){
    const id=row.work;
    const editionRole=e=>e.editionDate?[T(e.editionDate===N[id].date?'初版':'网页版'),T(e.label),dateText(e.date)].join(' · '):T(e.label);
    const roles=es=>'<p class="pairRole"><b>'+esc(title(es[0].a))+'</b>　'+esc([...new Set(es.map(editionRole))].join('、'))+'</p>';
-   let parts=(D.samples?.find(x=>x.id==='parts-'+id)?.pieces||[]).filter(x=>x.people.includes(d.a)&&x.people.includes(d.b));
-   let joint=parts.length?'<p class="hint pairPart">'+T('同项署名')+' · '+esc(parts.map(x=>x.label).join('、'))+'</p>':'';
+   let parts=sharedParts(row);
+   const why=collaboration(row);
+   let joint=why?'<p class="hint pairPart">'+esc(T(why))+(parts.length?' · '+esc(parts.map(x=>x.label).join('、')):'')+'</p>':'';
    const scope=row.a[0].editionDate||row.b[0].editionDate?T('同一作品，按版本列出署名'):T('这份名单中有 {0} 个个人署名',row.size);
    html+='<div class="block pairWork">'+goLink(id,title(id),'textlink')+roles(row.a)+roles(row.b)+joint+'<div class="between"><small>'+esc(scope)+'</small>'+evidence([...row.a,...row.b],T('两份署名'))+'</div></div>'
   }
@@ -490,7 +646,7 @@ function showConnection(key,drawnPair=null){
 const contactModels=new WeakMap();
 function contactGraph(){
  if(!model?.g)return null;
- if(model.social)return model.social;
+ if(model.social&&(!state.occasions||adminView))return model.social;
  if(!contactModels.has(model))contactModels.set(model,socialGraph(model.g,state.occasions));
  return contactModels.get(model)
 }
@@ -523,12 +679,13 @@ function showContacts(id=state.focus,filter='all'){
   for(let k of Object.keys(dir))if(dir[k])counts[k]++;
   if(filter==='all'||dir[filter])items.push(p)
  }
- items.sort((a,b)=>b.statements.length-a.statements.length||b.shared.length-a.shared.length||title(other(a,id)).localeCompare(title(other(b,id))));
+ items.sort((a,b)=>relationOf(b).value-relationOf(a).value||b.shared.length-a.shared.length||title(other(a,id)).localeCompare(title(other(b,id))));
+ const arrows=directionCounts({id,contacts:list});
  const nav=counts.send||counts.receive||counts.bookmark||counts.follow?'<div class="contactFilters" role="group" aria-label="'+T('按关系筛选')+'">'+
   Object.entries(groups).filter(([k])=>counts[k]).map(([k,label])=>'<button class="chip" data-contact-filter="'+k+'" data-who="'+esc(id)+'" aria-pressed="'+(k===filter)+'"'+(counts[k]?'':' disabled')+'>' +T(label)+' '+counts[k]+'</button>').join('')+'</div>':'';
- modal(T('与 {0} 相连的创作者',title(id)),'<p class="hint">'+(counts.send||counts.receive?T('以 {0} 的站点为准。链出和链入都包含互链。',esc(title(id))):T('当前范围共 {0} 位。',list.length))+'</p>'+nav+items.map(p=>{
+ modal(T('与 {0} 相连的创作者',title(id)),'<p class="hint">'+(counts.send||counts.receive?T('以 {0} 的站点为准。链出和链入都包含互链。',esc(title(id))):T('当前范围共 {0} 位。',list.length))+'</p>'+(arrows?'<p class="directionSummary">'+esc(arrows)+'</p>':'')+nav+items.map(p=>{
   let k=other(p,id),s=[...contactTypes(p,id),...(p.shared.length?[T('共同署名')+' · '+p.shared.length]:[]),...(p.occasions.length?[T('同场书目')+' · '+p.occasions.length]:[])];
-  return '<div class="entry contactEntry"><div>'+goLink(k,title(k),'textlink')+'<small>'+esc(s.join(' · '))+'</small></div><button data-connection="'+esc(p.key)+'" class="linkout">'+T('查看联系')+' ↗</button></div>'
+  return '<div class="entry contactEntry"><div>'+goLink(k,title(k),'textlink')+'<small><span class="tone'+relationOf(p).level+'">'+esc(T(relationNames[relationOf(p).level]))+'</span> · '+esc(s.join(' · '))+'</small></div><button data-connection="'+esc(p.key)+'" class="linkout">'+T('查看联系')+' ↗</button></div>'
  }).join(''))
 }
 function prettyScale(z){
@@ -573,34 +730,53 @@ function arrangeLabels(nodes,m,width,height){
  if(m.metro)return arrangeMetroLabels(nodes,m,width,height);
  const labels=new Map(),seen=labelIndex(),squares=labelIndex(),rows=[];
  const markerScale=z<1?Math.min(artistScaleLimit,Math.pow(z,-.35)):Math.pow(z,-.86);
- const textScale=z<1?Math.min(18,Math.pow(z,-.94)):1/z;
+ const route=m.path?.length>1;
+ const textScale=z<1&&!route?Math.min(18,Math.pow(z,-.94)):1/z;
  for(const p of nodes.values()){
   p.ratio=markerScale;p.labelScale=textScale;
   const screenRadius=p.r*markerScale*z;
   // Only the explicit portrait preference can override the shared detail thresholds.
   p.detail=(p.active&&keepSelectedFace)||screenRadius>=12?2:screenRadius>=10?1:0;
+  if(route&&!p.onPath)continue;
   const size=(p.r+(p.emphasized?10:3))*2*markerScale/textScale+2;
   squares.add(rect(p.x/textScale,p.y/textScale,size,size));
   p.rank=10000*Number(p.active)+2200*Number(state.pins.includes(p.id))+500*Number(!!p.onPath)+Math.min(17,p.links/5)+Math.sqrt(p.stats.count)*8+(p.photo?22:0);
-  if(!p.emphasized&&(z<.08||z<.2&&p.rank<31||z<.4&&p.rank<26||z<.6&&p.rank<16))continue;
+  if(!route&&!p.emphasized&&(z<.08||z<.2&&p.rank<31||z<.4&&p.rank<26||z<.6&&p.rank<16))continue;
   rows.push(p)
+ }
+ const outsideRouteLabel=route?box=>{
+  const s=textScale*camera.z;
+  const x=box.x*s+camera.x+width/2,y=box.y*s+camera.y+height/2;
+  const dx=box.w*s/2+10,dy=box.h*s/2+6;
+  return x<dx||x>width-dx||y<dy+Math.min(104,height*.24)||y>height-dy-10||
+   (height-y<dy+54&&(x-dx<118||x+dx>width-105))
+ }:()=>false;
+ // Reserve space for the active route, even where it crosses faded nodes.
+ if(route)for(const r of m.rails)if(r.step){
+  const a=nodes.get(r.a),b=nodes.get(r.b),dx=b.x-a.x,dy=b.y-a.y;
+  const d=Math.max(1,Math.hypot(dx,dy)),k=(hashText(r.a+r.b)%2?-1:1)*Math.min(32/d,.087);
+  const steps=clamp(Math.ceil(d/textScale/9),2,180);
+  for(let i=1;i<steps;i++){
+   const t=i/steps,s=2*t*(1-t)*k;
+   squares.add(rect((a.x+t*dx-s*dy)/textScale,(a.y+t*dy+s*dx)/textScale,6,6))
+  }
  }
  rows.sort((a,b)=>b.rank-a.rank||a.id.localeCompare(b.id));
  for(const p of rows){
-  const ls=[networkName(p.id,z<.55?10:17)],size=p.active?18:p.photo?16:z<.65?14:15,bold=!!(p.active||p.photo||p.onPath||p.stats.count>=5);
-  const w=artistWidth(ls[0],size,bold),h=size+8;
+  const ls=[networkName(p.id,z<.55?10:17)],size=route?width<600?14:16:p.active?18:p.photo?16:z<.65?14:15,bold=!!(p.active||p.photo||p.onPath||p.stats.count>=5);
+  const w=artistWidth(ls[0],size,bold)+(p.stepNumber?24:0),h=size+8;
   const x=p.x/textScale,y=p.y/textScale,r=(p.r+(p.emphasized?10:3))*markerScale/textScale+4;
   const places=[[0,r+h/2],[0,-r-h/2],[w/2+r,0],[-r-w/2,0],[w/2+r,r*.62+h/2],[-w/2-r,r*.62+h/2],[w/2+r,-r*.62-h/2],[-w/2-r,-r*.62-h/2]];
   let best=null;
   for(const [ox,oy] of places){
    const candidate=rect(x+ox,y+oy,w,h);
-   if(seen.hit(candidate,8)||squares.hit(candidate,3))continue;
+   if(seen.hit(candidate,8)||squares.hit(candidate,3)||outsideRouteLabel(candidate))continue;
    best=candidate;break
   }
-  if(!best&&p.active){
+  if(!best&&(p.active||p.onPath)){
    for(let step=r+h/2+8;step<=220&&!best;step+=11)for(const angle of [-1,1,-.70,.70,-1.28,1.28,0,2]){
     const candidate=rect(x+Math.cos(angle*Math.PI/2)*step,y+Math.sin(angle*Math.PI/2)*step,w,h);
-    if(!squares.hit(candidate,6)&&!seen.hit(candidate,7)){best={...candidate,leader:true};break}
+    if(!squares.hit(candidate,6)&&!seen.hit(candidate,7)&&!outsideRouteLabel(candidate)){best={...candidate,leader:true};break}
    }
   }
   if(!best)continue;
@@ -619,8 +795,11 @@ function artistLabel(p){
    let atY=y-l.size*.35,d=Math.hypot(x,atY),u=(r+7)*scale/t/d;
    line='<path d="M'+XY(x*u)+' '+XY(atY*u)+' L'+x+' '+XY(atY)+'" fill="none" stroke="'+c+'" stroke-dasharray="3 3" stroke-width="1.2"/>'
   }
-  text='<g transform="scale('+t+')">'+line+'<text class="stopName" font-size="'+l.size+'" font-weight="'+(l.bold?600:400)+'" text-anchor="middle" x="'+x+'" y="'+y+'">'+esc(l.ls[0])+'</text></g>'
+  const badge=p.stepNumber?'<rect class="routeNamePlate" x="'+XY(x-l.w/2-3)+'" y="'+XY(y-l.size*.35-13)+'" rx="13" width="'+XY(l.w+9)+'" height="26"/>'+routeNumber(p.stepNumber,x-l.w/2+10,y-l.size*.35):'';
+  if(badge)x+=12;
+  text='<g transform="scale('+t+')">'+line+badge+'<text class="stopName" font-size="'+l.size+'" font-weight="'+(l.bold?600:400)+'" text-anchor="middle" x="'+x+'" y="'+y+'">'+esc(l.ls[0])+'</text></g>'
  }
+ if(!l&&p.stepNumber)text='<g transform="scale('+p.labelScale+')">'+routeNumber(p.stepNumber,0,-(r+8)*scale/p.labelScale-10)+'</g>';
  return text
 }
 function artistBody(p){
@@ -650,26 +829,28 @@ function parkedDot(p){
 function artistStop(p){
  let id=p.id,focus=p.active,stats=p.stats,c=p.c;
  let cl='stop person credit'+(focus?' selected':'')+(p.onPath?' onRoute':'');
- return '<g class="'+cl+'" data-node="'+esc(id)+'" data-category="'+esc(stats.main.join(' / '))+'" tabindex="0" role="button" aria-label="'+esc(artistNames(id)+' · '+stats.main.map(k=>T(k)).join(' / '))+'" style="--point:'+c+'" transform="translate('+XY(p.x)+' '+XY(p.y)+')">' + (p.parked?parkedDot(p):artistBody(p))+'</g>'
+ return '<g class="'+cl+'" data-node="'+esc(id)+'" data-category="'+esc(stats.main.join(' / '))+'" tabindex="0" role="button" aria-label="'+esc(artistNames(id)+' · '+stats.main.map(roleLabel).join(' / '))+'" style="--point:'+c+'" transform="translate('+XY(p.x)+' '+XY(p.y)+')">' + (p.parked?parkedDot(p):artistBody(p))+'</g>'
 }
 function socialWireGeometry(r,a,b){
  let dx=b.x-a.x,dy=b.y-a.y,d=Math.max(1,Math.hypot(dx,dy));
  let bend=(hashText(r.a+r.b)%2?-1:1)*Math.min(32,d*.087);
  let x=(a.x+b.x)/2-dy/d*bend,y=(a.y+b.y)/2+dx/d*bend;
  let path='M'+XY(a.x)+' '+XY(a.y)+' Q'+XY(x)+' '+XY(y)+' '+XY(b.x)+' '+XY(b.y);
+ const room=Math.max(0,d-a.r*a.ratio-b.r*b.ratio-12);
  function head(p){
-  let t=Math.atan2(p.y-y,p.x-x),radius=(p.r+3)*p.ratio;
-  return 'translate('+XY(p.x-Math.cos(t)*radius)+' '+XY(p.y-Math.sin(t)*radius)+') rotate('+XY(t*180/Math.PI)+') scale('+Math.min(p.labelScale,p.ratio*1.8)+')'
+  const t=Math.atan2(p.y-y,p.x-x),radius=(p.r+(p.active?10:4))*p.ratio;
+  const scale=Math.min(p.labelScale,Math.pow(p.labelScale,.7),room/(r.mutual?28:15));
+  return 'translate('+XY(p.x-Math.cos(t)*radius)+' '+XY(p.y-Math.sin(t)*radius)+') rotate('+XY(t*180/Math.PI)+') scale('+XY(scale)+')'
  }
  let heads=r.mode==='directed'?(r.mutual?[head(b),head(a)]:[head(b)]):[];
  return {path,heads}
 }
 function socialWire(i,r,a,b){
  const {path,heads}=socialWireGeometry(r,a,b);
- const tip=heads.map(t=>'<path class="arrowHead" d="M0 0l-10 -4.2 2.3 4.2 -2.3 4.2Z" transform="'+t+'"/>').join('');
- let cls='wire artistWire '+r.mode+(r.priority?' primaryWire':'')+(r.step?' stepWire':'')+(r.distance>600?' longWire':'');
- let summary=pairSummary(r.pair);
- return '<g data-proof="'+i+'" data-duo="'+esc(r.pair.key)+'" class="'+cls+'" role="button" aria-label="'+esc(summary)+'" tabindex="0"><path class="railStroke" d="'+path+'"/>'+tip+'<path d="'+path+'" class="hitWire"/></g>'
+ const tip=heads.map(t=>'<path class="arrowHead" d="M0 0L-10.5 -4.8 -8 0 -10.5 4.8Z" transform="'+t+'"/>').join('');
+ let cls='wire artistWire tie'+r.bond.level+' '+r.mode+(r.detail?' localWire':'')+(r.priority?' primaryWire':'')+(r.step?' stepWire':'')+(r.distance>600?' longWire':'');
+ const summary=pairSummary(r.pair),ink=r.ink,style='--size:'+ink.width.toFixed(2)+';--road:'+ink.color+';--fade:'+ink.alpha;
+ return '<g data-proof="'+i+'" data-duo="'+esc(r.pair.key)+'" style="'+style+'" class="'+cls+'" role="button" aria-label="'+esc(summary)+'" tabindex="0"><path class="railStroke" d="'+path+'"/>'+tip+'<path d="'+path+'" class="hitWire"/></g>'
 }
 let keyCollapsed=matchMedia('(max-width: 650px), (max-height: 540px)').matches;
 try{
@@ -695,17 +876,39 @@ function foldKey(){
 }
 // The key and guide read the same samples in the same order, including filtered views.
 const legendConnections=[
- ['shared','共同署名','两人列在同一件作品的名单里。点线看作品和各自分工。'],
- ['repeat','多次共同署名','能核对两件或更多作品。'],
- ['directed','箭头方向','箭头从留下记录的人指向对方。公开收藏作品指向该作的作者，平台关注指向被关注者。点线查看提及、友链、收藏或关注的各自出处。'],
- ['occasion','同场书目','可在筛选里开启，指不同作品列于同一场次。']
+ ['directed','往来与友链','深酒红线表示点名致谢、赠作、公开交流或个人站友链。双向友链要有双方各自的记录。'],
+ ['joint','共同创作','靛蓝线表示同一曲目、篇章或具体制作环节有双方的署名，或有本人公开说明合作。'],
+ ['shared','参与或关注','细线表示同刊供稿、同辑供曲、单向提及、平台关注或收藏。多次共同署名会略微加粗。'],
+ ['occasion','同场发行','虚线连接在同一场次发行不同作品的署名。默认隐藏，可在「筛选与显示」中查看所选年份。']
 ];
-function legendFields(m){
- const fields=new Set([...m.points.values()].filter(t=>D.outlines?.[t.id]!=='edge').flatMap(t=>t.stats.main));
- const samples=Object.entries(specialties).filter(([k])=>fields.has(k))
-  .map(([k,color])=>[k,color,'fieldDot']);
- samples.push(['边缘',edgeOutline,'legendRing']);
- return samples.map(([label,color,style])=>'<span class="legendItem"><i aria-hidden="true" class="'+style+'" style="--t:'+color+'"></i>'+esc(T(label))+'</span>').join('')
+const edgeNote=()=>T('灰边表示暂列为「边缘」。这些作者是否算作 furry 创作者仍有争议，具体情况因人而异，分类也可能有误。');
+const areaCountNote=()=>T(showEdge?'地区人数已计入边缘创作者。':'地区人数不含边缘创作者。');
+const fieldDetails={
+ '图像':'插画、角色设计、场景与封面绘制。',
+ '漫画':'漫画、同人志以及合志中的漫画篇章。',
+ '动画':'动画、短片和音乐影像制作。',
+ '音乐':'作曲、作词、编曲、演唱、演奏与混音。',
+ '音声':'配音、旁白、广播剧和电台节目制作。',
+ '游戏':'游戏企划、程序开发、关卡和玩法设计。',
+ '工具':'创作软件、转换器、字体等工具的开发与维护。',
+ '文字':'小说、诗歌、剧本、故事原作与翻译。',
+ '兽装':'制作供人穿戴的兽装，以及头部、爪套、尾巴等部件。',
+ '造型':'制作模型、手办、雕塑和玩偶，也包括数字三维建模。',
+ '周边':'徽章、挂件、明信片等周边的设计与制作。',
+ '其他':'已有创作署名，现有资料还不足以归入以上类别。',
+ '边缘':'只有装帧记录，或经复核暂列于此。'
+};
+function legendFields(m,detailed=false){
+ const fields=new Set([...m.points.values()].filter(t=>!isEdgeCreator(t.id)).flatMap(t=>t.stats.main));
+ const labels=Object.keys(specialties).filter(k=>fields.has(k));
+ labels.push('边缘');
+ return labels.map(k=>{
+  const edge=k==='边缘',note=edge?edgeNote()+' '+areaCountNote():T(fieldDetails[k]);
+  const sample='<span class="legendItem'+(edge?' edgeKey':'')+'"'+(detailed?'':' title="'+esc(note)+'"')+'>'+
+   '<i aria-hidden="true" class="'+(edge?'legendRing':'fieldDot')+'" style="--t:'+(edge?edgeOutline:specialties[k])+'"></i>'+
+   '<span>'+esc(roleLabel(k))+(edge?'<sup aria-hidden="true">∗</sup>':'')+'</span></span>';
+  return detailed?'<div>'+sample+'<p>'+esc(T(fieldDetails[k]))+'</p></div>':sample
+ }).join('')
 }
 function legendLine(mode,label){
  return '<span class="legendItem"><i aria-hidden="true" class="lineSample '+mode+'"></i>'+esc(T(label))+'</span>'
@@ -715,15 +918,20 @@ function socialLegend(m){
  '<button type="button" data-act="legend" class="lineLegend" aria-label="'+T('连线图例')+'">'+legendConnections.map(([mode,label])=>legendLine(mode,label)).join('')+'</button>'
 }
 function artistLegend(){
- const fields=legendFields(board.model);
+ const fields=legendFields(board.model,true);
  const rows=legendConnections.map(([mode,label,detail])=>'<div>'+legendLine(mode,label)+'<p>'+esc(T(detail))+'</p></div>').join('');
  modal(T('头像与连线'),'<div class="legendGuide"><section><h3>'+T('头像轮廓')+'</h3><div class="guideFields">'+fields+'</div>'+
   '<p>'+T('头像轮廓取当前作品数最多的类别。打开档案中的「按作品核对」可查看统计依据。')+T('同人志和漫画合并计数。')+'</p>'+
-  '<p>'+T('灰边表示手动标记的边缘创作者。')+'</p>'+
-  '<p class="hint">'+T('有署名图、个人站图标或插画横幅时优先显示。首字表示代表图待核。可在右侧切换建议译名和原署名。悬停头像可查看两种写法。')+'</p></section>'+
+  '<p>'+T('只做装帧的归入边缘。兼有其他创作的，按其余类别中作品最多的一类着色。')+'</p>'+
+  '<p class="edgeNote"><span aria-hidden="true">∗</span><span>'+esc(edgeNote())+' '+esc(areaCountNote())+'</span></p>'+
+  '<p class="hint">'+T('有署名图、个人站图标或插画横幅时优先显示。首字表示代表图待核。可在「筛选与显示」中切换建议译名和原署名。悬停头像可查看两种写法。')+'</p></section>'+
   '<section><h3>'+T('连线图例')+'</h3><div class="guideLines">'+rows+'</div>'+
-  '<p class="hint">'+T('总览优先保留能连起各组的关系。点头像，再点「相关创作者」展开全部可核查的联系人。')+'</p></section>'+
-  '<section><h3>'+T('节点大小')+'</h3><p>'+T('打开开关，头像会随时间和筛选条件变化。连接人数按相邻创作者去重，作品数按有个人署名的作品去重。两项默认各占一半，数量越大，继续增加时尺寸变化越小。可在筛选中单选一项。')+'</p>'+
+  '<p>'+T('箭头从发出一方指向接收一方。两个方向都有记录时，两端各有一个箭头。共同署名用无向线。')+'</p>'+
+  '<p class="hint">'+T('线条粗细依据当前时点的公开记录。私人交情仅凭这些记录无法判断。')+'</p>'+
+  '<p class="hint">'+T('每个方向按作品去重，前三件逐次加强连线。其余收藏照常列出。')+'</p>'+
+  '<p class="hint">'+T('总览保留连接各组的主线。放大可看附近的联系，选中创作者后可展开全部连线。点击连线查看出处。')+'</p></section>'+
+  '<section><h3>'+T('旋转关系网')+'</h3><p>'+T('按住鼠标右键左右拖动，点击右下角的角度可回正。')+'</p>'+
+  '<h3>'+T('节点大小')+'</h3><p>'+T('可选等大、按连接人数、按作品数，或两者各占一半。人数和作品数分别去重，随时间和筛选变化。')+'</p>'+
   '<h3>'+T('选中头像常显')+'</h3><p>'+T('缩小后，较小的头像简化为分类色点。打开此项可在任意比例下保留当前选中者的头像，缺图时保留首字。切换选中者时跟随移动。')+'</p></section></div>')
 }
 
@@ -766,15 +974,22 @@ function regionBoard(){
  const menu=$('.areaList'),pins=$('.areaPins');
  if(!menu||!board?.model.social||!pins)return;
  const collecting=new Set(D.collectingRegions||[]);
- const data=new Map(areaGroups.map(([id,label,description])=>[id,{id,label:T(label),description:T(description),collecting:collecting.has(id),points:[]}]));
- for(const point of board.nodes.values())data.get(areaFor(point.id))?.points.push(point);
+ const data=new Map(areaGroups.map(([id,label,description])=>[id,{id,label:T(label),description:T(description),collecting:collecting.has(id),points:[],count:0}]));
+ // The review map keeps all eligible people, independent of reader visibility.
+ for(const point of board.nodes.values()){
+  const region=data.get(areaFor(point.id));if(!region)continue;
+  region.points.push(point);
+  if(showEdge||!isEdgeCreator(point.id))region.count++;
+ }
  board.areas=data;
- const rows=[...data.values()];
+ const rows=[...data.values()],open=rows.filter(r=>!r.collecting);
+ const total=open.reduce((sum,r)=>sum+r.count,0);
  menu.innerHTML=rows.map(r=>r.collecting?
   '<button type="button" class="collectingRegion" disabled><span>'+r.label+'</span><small>'+T('资料收集中')+'</small></button>':
-  '<button type="button" data-cluster="'+r.id+'"'+(r.points.length?'':' disabled')+'><span>'+r.label+'<small>'+r.description+'</small></span><b>'+r.points.length+'</b></button>').join('')+
- (rows.filter(r=>!r.collecting).length>1?'<button type="button" data-cluster="all">'+T('全部地区')+'<b>'+board.nodes.size+'</b></button>':'');
- pins.innerHTML=rows.filter(r=>!r.collecting&&r.points.length).map(r=>'<button type="button" data-cluster="'+r.id+'" title="'+T('移到{0}',r.label)+'">'+r.label+' <small>'+r.points.length+'</small></button>').join('');
+  '<button type="button" data-cluster="'+r.id+'"'+(r.points.length?'':' disabled')+'><span>'+r.label+'<small>'+r.description+'</small></span><b>'+r.count+'</b></button>').join('')+
+ (open.length>1?'<button type="button" data-cluster="all">'+T('全部地区')+'<b>'+total+'</b></button>':'')+
+ '<p class="areaCountNote">'+esc(areaCountNote())+'</p>';
+ pins.innerHTML=open.filter(r=>r.points.length).map(r=>'<button type="button" data-cluster="'+r.id+'" title="'+esc(T('移到{0}',r.label)+' · '+areaCountNote())+'">'+r.label+' <small>'+r.count+'</small></button>').join('');
  for(let el of pins.children){
   let r=data.get(el.dataset.cluster);
   r.el=el;

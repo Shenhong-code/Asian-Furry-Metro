@@ -4,15 +4,19 @@ An interactive history of creative work in Asian furry and kemono communities, 2
 
 The map currently features Japan. Research on China, Korea and other regions is ongoing.
 
-Explore a connection to see the work, the original credits and the available sources. Shared credits describe contributions. They do not establish a personal relationship or community identity.
+Select a line to see the work, original credits and sources. Wine red marks public exchanges and personal site links. Indigo marks collaborations. Lighter lines show shared credits and other public activity. Arrows point from the person who made a link or mention to its subject.
 
-The interface supports English, 日本語, 한국어, 简体中文 and 繁體中文. The English homepage opens on kagerow. All other languages start with a random creator. The Random button works in every language. Select the globe for languages or the gear for display settings.
+The interface supports English, 日本語, 한국어, 简体中文 and 繁體中文. The English homepage opens on kagerow. All other languages start with a random creator. The Random button works in every language. Use the globe to change languages. The sliders button opens **Filters & display**. Zoom in for nearby connections, or expand a selected creator’s links. Metro and Find path are in beta.
 
-The historical catalogue includes adult-rated works and cover art. Use Filters to exclude these works. The display settings control connection lines, labels and cover blur separately. Images and quoted material belong to their respective creators.
+The historical catalogue includes adult-rated works and cover art. In **Filters & display → NSFW**, you can hide adult works or adjust their links, labels and cover blur separately. Images and quoted material belong to their respective creators.
 
-## 亞洲獸圈創作史 · 持續更新中
+## 亚洲兽圈创作史 · 持续更新中
 
-从一处署名出发，沿作品、公开提及和旧站友链，回看 2000—2015 年的亚洲兽圈创作。目前开放日本篇，中国、韩国和其他地区的资料仍在收集中。语言按钮可切换建议译名与原文。资料中包含成人向书目和封面，可在筛选中隐藏。
+从一处署名出发，沿作品、公开提及和旧站友链，回看 2000—2015 年的亚洲兽圈创作。目前开放日本篇，中国、韩国和其他地区的资料仍在收集中。
+
+深酒红线表示往来与友链，靛蓝线表示共同创作。点击连线可查署名和出处。放大关系网可见附近的联系，选中创作者后还可展开连线。地铁线和找路径正在测试。
+
+右上角「筛选与显示」集中管理节点、连线和筛选条件。成人向书目与封面可在其中的 NSFW 一栏隐藏。
 
 ## Contributors
 

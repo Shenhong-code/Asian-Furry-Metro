@@ -315,6 +315,9 @@ nav button.on{color:#783917}nav .on::after{content:"";height:3px;width:100%;posi
 .zoomset{gap:0;padding:2px}.zoomset button{border:none;background:none;box-shadow:none;min-height:34px;width:34px;border-radius:8px}
 .zoomset .zoomPct,.zoomset .timeScale{font:500 13px var(--sans);min-width:47px;font-variant-numeric:tabular-nums}
 .cameraTools>button svg{width:21px;height:21px}
+.cameraTools .levelMap:not([hidden]){display:flex;flex-direction:column;align-items:center;justify-content:center;width:43px;padding:1px;gap:1px;cursor:pointer}
+.levelMap span{font:18px/1 var(--sans)}
+.levelMap b{font:600 11px/1.1 var(--sans);font-variant-numeric:tabular-nums}
 .missingGraph{left:50%;top:50%;transform:translate(-50%,-50%);min-width:min(380px,90vw);padding:18px 23px;background:#fffbea;border:1px solid var(--thin);border-radius:13px;box-shadow:var(--shadow);gap:18px;justify-content:center}
 
 
@@ -525,13 +528,7 @@ dialog::backdrop{background:#3d2b3238;backdrop-filter:none}
 .artistWire{--road:#ac9f94;--size:1.42;--fade:.68}
 .artistWire .railStroke,.artistWire .hitWire{vector-effect:non-scaling-stroke}
 .artistWire .hitWire{stroke-width:12}
-.artistWire.repeat{--road:#776e8d;--size:1.95;--fade:.72}
-.artistWire.primaryWire{--road:#aa765d;--size:1.9;--fade:.87}
-.artistWire.primaryWire.repeat{--road:#996349;--size:2.42}
-.artistWire.occasion{--road:#988aa7;--size:1.25;--fade:.52}.artistWire.occasion .railStroke{stroke-dasharray:4 6}
-.artistWire.longWire{--fade:.34}
-.artistWire.directed{--road:#bd3a62;--size:2.15;--fade:.95}
-.artistWire.stepWire{--road:#b24524;--size:3;--fade:1}
+.artistWire.occasion .railStroke{stroke-dasharray:4 6}
 .artistWire:is(:hover,:focus-visible) .railStroke{stroke:#af3c24;stroke-width:3.25;opacity:1}
 .person .faceBase{fill:#fffefa;stroke-width:3.2px}
 .person .initialDisc{fill:color-mix(in srgb,var(--point) 11%,#fffdf9)}
@@ -736,11 +733,13 @@ button.jacket.pick :is(img,.archiveView){max-height:min(127px,17vh);width:auto;m
 .keyBox #legendBody[hidden]{display:none}
 .canvas .keyBox.keyClosed{width:max-content}
 .keyClosed .keyChevron{transform:rotate(180deg)}
-.keyBox .categoryLegend,.guideFields,.keyBox .lineLegend{
+.keyBox .categoryLegend,.keyBox .lineLegend{
  display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:7px 9px;width:100%;
  align-items:center;line-height:1.35;text-align:start
 }
 .keyBox .categoryLegend,.keyBox .lineLegend{border-top:1px solid #ebdfca;padding:9px 12px;font-size:13.5px}
+html:lang(zh) .keyBox .categoryLegend{grid-template-columns:repeat(4,minmax(max-content,1fr))}
+.categoryLegend .legendItem>span{display:inline;line-height:1.35}
 .keyBox .lineLegend{grid-template-columns:repeat(2,minmax(0,1fr));font-size:13px}
 .keyBox .legendItem,.legendGuide .legendItem{
  display:flex;align-items:center;gap:6px;min-width:0;overflow-wrap:anywhere;line-height:1.4;text-align:start
@@ -748,22 +747,34 @@ button.jacket.pick :is(img,.archiveView){max-height:min(127px,17vh);width:auto;m
 .legendItem i{flex:none}
 .legendItem i.fieldDot,.legendItem i.legendRing{display:inline-block;width:11px;height:11px;border-radius:50%;border:2px solid var(--t);background:var(--t)!important}
 .legendItem i.legendRing{background:#fffefa!important}
+.edgeKey sup,.legendGuide .edgeNote>span:first-child{color:#9c481e;font:700 15px/1 var(--sans)}
+.edgeKey sup{vertical-align:.21em;margin-inline-start:1px;line-height:0}
+.legendGuide .edgeNote{display:flex;gap:6px;align-items:baseline;padding:9px 11px;border-radius:8px;background:#fcf1d8;color:#523719}
+.areaList .areaCountNote{color:#69513e;border-top:1px solid var(--line);font-size:12px;line-height:1.45;padding:7px 12px 4px;max-width:280px;white-space:normal}
 .legendItem i.lineSample{position:relative;display:inline-block;width:20px;height:0;border:0;border-radius:0;border-top:1.5px solid #94887f;background:none!important}
-.legendItem .lineSample.repeat{border-top:3px solid #776e8d}
+.legendItem .lineSample.joint{border-top:2.5px solid #4a55a0}
 .legendItem .lineSample.occasion{border-top:1.5px dashed #988aa7}
-.legendItem .lineSample.directed{border-top:2px solid #bd3a62}
-.lineSample.directed::after{content:"";position:absolute;right:0;top:-4px;width:6px;height:6px;transform:rotate(45deg);border:solid #bd3a62;border-width:2px 2px 0 0}
+.legendItem .lineSample.directed{border-top:3px solid #9c294f}
+.lineSample.directed::after{content:"";position:absolute;right:-1px;top:-6px;width:9px;height:9px;background:#9c294f;clip-path:polygon(0 0,100% 50%,0 100%,20% 50%)}
 .legendGuide{font-size:15px;line-height:1.62}
 .legendGuide section+section{margin-top:16px;padding-top:16px;border-top:1px solid var(--line)}
 .legendGuide h3{margin-bottom:9px;color:#35436d}
 .legendGuide p+p,.legendGuide p+h3,.legendGuide .hint{margin-top:10px}
-.guideFields{margin:12px 0;gap:8px 12px}
+.guideFields{margin:8px 0 13px}
+.guideFields>div{display:grid;grid-template-columns:minmax(104px,22%) 1fr;align-items:baseline;gap:12px;padding:7px 0}
+.guideFields>div+div{border-top:1px solid #ede5d6}
+.guideFields .legendItem{font-weight:600;gap:9px}
+.guideFields p{margin:0;color:#4e4858;line-height:1.55;overflow-wrap:anywhere}
+.guideFields .legendItem i{width:12px;height:12px}
 .guideLines>div{display:grid;grid-template-columns:minmax(140px,30%) 1fr;align-items:start;gap:14px;margin-top:9px}
 .guideLines .legendItem{font-weight:600;gap:9px;line-height:inherit}
 @media(max-width:560px){
  .guideLines>div{display:block;margin-top:12px}
  .guideLines p{margin:3px 0 0 29px}
- .guideFields{grid-template-columns:repeat(3,minmax(0,1fr));font-size:14px;gap:8px 6px}
+ .guideFields{font-size:14px}
+ .guideFields>div{grid-template-columns:minmax(85px,27%) 1fr;gap:8px}
+ html:not(:lang(zh)) .guideFields>div{display:block}
+ html:not(:lang(zh)) .guideFields p{margin:3px 0 0 21px}
 }
 .keyBox.metroKey #legendBody{display:grid;gap:1px;max-height:min(27vh,200px);overflow:auto;overscroll-behavior:contain;padding:2px 5px 6px;border-top:1px solid #ebdfca}
 .keyBox.metroKey .lineKey{padding:5px 7px;text-align:left;max-width:100%;min-width:0;overflow-wrap:anywhere}
@@ -775,7 +786,7 @@ button.jacket.pick :is(img,.archiveView){max-height:min(127px,17vh);width:auto;m
  .keyBox .lineLegend{font-size:12px;padding:6px 9px}
  .keyBox .keyFold,.keyBox .keyHelp{min-height:36px;padding-inline:10px}
 }
-@media(max-width:345px){.keyBox .categoryLegend{grid-template-columns:repeat(3,1fr)}}
+@media(max-width:380px){html:lang(zh) .keyBox .categoryLegend{grid-template-columns:repeat(3,minmax(max-content,1fr))}}
 @media(max-height:530px){.keyBox #legendBody{max-height:30dvh;overflow:auto;overscroll-behavior:contain}}
 
 .canvas .keyBox #legendBody[hidden]{display:none!important}
@@ -925,9 +936,9 @@ html:lang(en) .sheetTop>.row{flex-shrink:0}
 @media(max-width:940px){body>header nav{justify-content:space-between;gap:4px}body>header nav button{font-size:clamp(12px,3.45vw,16px);padding-inline:0}}
 
 
-html:not(:lang(zh)) :is(.keyBox .categoryLegend,.guideFields){grid-template-columns:repeat(3,minmax(0,1fr));column-gap:5px}
+html:not(:lang(zh)) .keyBox .categoryLegend{grid-template-columns:repeat(3,minmax(max-content,1fr));column-gap:5px}
 @media(max-width:680px){
- html:not(:lang(zh)) :is(.keyBox .categoryLegend,.guideFields){grid-template-columns:repeat(2,minmax(0,1fr))}
+ html:not(:lang(zh)) .keyBox .categoryLegend{grid-template-columns:repeat(2,minmax(0,1fr))}
  html:lang(ja) .networkOptions{width:151px}
 }
 @media(max-width:395px) and (max-height:715px){
@@ -1005,10 +1016,137 @@ html:not(:lang(zh)) :is(.keyBox .categoryLegend,.guideFields){grid-template-colu
 /* The activity window follows the historical clock, across languages. */
 .activityTitle{margin-top:18px}
 .betaFlag{display:inline-block;padding:1px 5px;background:#f9e2bc;color:#87431e;border-radius:5px;font:600 10.5px/1.28 var(--sans);letter-spacing:.035em;vertical-align:middle}
-.mapSwitch.activitySwitch{padding-block:5px;text-align:start;white-space:normal}
-.mapSwitch.activitySwitch>span>small{display:block;font:500 11px/1.35 var(--sans);color:#74614e;margin-top:2px}
-.activitySwitch .betaFlag{margin-inline-start:3px}
-.networkOptions:has(.activitySwitch){max-height:calc(100% - 151px);overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin}
-.networkOptions:has(.activitySwitch) .mapSwitch{flex-shrink:0}
-@media(max-width:650px){.networkOptions:has(.activitySwitch){max-height:calc(100% - 122px)}}
-@media(max-height:460px){.networkOptions:has(.activitySwitch){max-height:calc(100% - 72px)}}
+
+
+/* Reader preferences stay reachable even when a profile covers the map. */
+.readerTools #displaySettings.mapPreferencesButton{position:relative;background:#fffdf6;border:1px solid #deceb4;min-height:38px;padding:0 12px;font-size:15px;white-space:nowrap}
+.readerTools #displaySettings.mapPreferencesButton:hover{border-color:#b6a584;background:#faf4e3}
+.mapPreferencesButton.filterActive::after{content:"";position:absolute;right:-3px;top:-3px;width:8px;height:8px;border:2px solid var(--white);background:#af4d31;border-radius:50%}
+.mapActions [data-act=compare]{position:relative}
+.routeExamples{border-bottom:1px solid #ebdfc8;padding-bottom:15px}
+.routeExamples b{display:block;margin-bottom:8px;font:600 14px/1.4 var(--sans);color:#836342}
+.routeExamples .chip{min-height:36px;font-size:15px;text-align:start;white-space:normal;overflow-wrap:anywhere}
+.routeFinder .input{width:100%}
+#modal:has(.routeFinder){width:min(485px,calc(100vw - 24px))}
+@media(max-width:960px){
+ .canvasTop .mapActions [data-act=compare] .betaFlag{position:absolute;top:-7px;right:-3px;margin:0;padding:1px 4px;font-size:9px;line-height:1.2}
+}
+.canvasTop .mapActions .betaFlag,.canvasTop .seg .betaFlag{margin-inline-start:7px;letter-spacing:.02em;background:#f6e6bf;color:#864b24;font:650 11px/1.4 var(--sans);padding:1px 6px;border-radius:5px}
+.canvasTop .seg .on .betaFlag{background:#fff0c9;color:#743f21}
+#modal:has(.mapPrefs){margin:auto 18px auto auto;max-width:calc(100vw - 24px);width:408px;overflow:hidden;max-height:calc(100dvh - 32px);box-shadow:0 12px 64px #45392324}
+#modal:has(.mapPrefs)::backdrop{background:#3d2b321c}
+#modal:has(.mapPrefs) .dialogtop{border-bottom:0;padding:18px 20px 10px}
+#modal:has(.mapPrefs) .dialogbody{padding:0}
+.mapPrefs{display:flex;flex-direction:column;max-height:calc(100dvh - 112px);padding:0 20px}
+.prefTabs{display:flex;flex:none;align-items:center;gap:4px;padding:4px;background:#f2ecd9;border-radius:11px;margin-bottom:14px}
+.prefTabs button{flex:1;height:34px;border-radius:8px;font:550 15px/1.2 var(--sans)}
+.prefTabs [aria-pressed=true]{background:#fffefa;color:#35436d;font-weight:650;box-shadow:0 1px 4px #56351c20}
+.prefContents{overflow-y:auto;min-height:0;height:min(520px,61dvh);overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:#d4c6a7 transparent;padding:0 2px 3px;margin:0 -2px}
+.mapPrefs .prefGroup+.prefGroup,.mapPrefs .prefTitle,.excludeForm{margin-top:13px}
+.mapPrefs .prefRow{padding:10px 13px;gap:14px;font-size:15.5px;min-height:48px}
+.mapPrefs .prefRow small,.mapPrefs .prefSub,.mapPrefs .hint{display:block;margin:3px 0 0;color:#756456;font:400 13px/1.45 var(--sans)}
+.mapPrefs .prefSub{margin:0;padding:0 13px 11px}
+.mapPrefs .hint{margin-top:12px}
+.mapPrefs .prefSelect{padding:11px 13px;display:flex;align-items:center;justify-content:space-between;gap:6px 12px;flex-wrap:wrap}
+.mapPrefs .prefSelect+.prefRow{border-top:1px solid #efe5d5}
+.mapPrefs label{font-size:15px;line-height:1.4;margin:0}
+.mapPrefs select{flex:1 1 165px;min-width:0;max-width:100%;padding:5px 6px;height:36px;font-size:14px;color:#384776;text-overflow:ellipsis;background-color:#fffcf3}
+.mapPrefs .prefFooter{flex:none;padding:11px 0 14px;margin-top:12px;border-top:1px solid #e8dcc6}
+.mapPrefs .prefFooter .btn{min-width:78px}
+.excludeLine,.excludedList{display:flex;gap:6px;margin-top:7px}
+.excludedList{flex-wrap:wrap}
+.excludedList .chip{padding:4px 8px;font-size:14px;white-space:normal}
+.excludeLine .input{min-width:0;flex:1;height:40px}
+.excludeLine .btn{margin:0}
+.excludeForm #error{font-size:14px}
+@media(max-width:1220px){
+ .readerTools #displaySettings.mapPreferencesButton{width:37px;padding:0}
+ .mapPreferencesButton span{display:none}
+}
+@media(max-width:680px),(max-height:550px){
+ .readerTools #displaySettings.mapPreferencesButton{width:32px;min-height:33px}
+ .canvasTop .seg .betaFlag{font-size:10px;margin-inline-start:4px;padding:1px 4px}
+ #modal:has(.mapPrefs){margin:auto 8px auto auto;max-height:calc(100dvh - 12px)}
+ #modal:has(.mapPrefs) .dialogtop{padding:10px 15px 8px}
+ #modal:has(.mapPrefs) h2{font-size:19px}
+ .mapPrefs{padding-inline:14px;max-height:calc(100dvh - 78px)}
+ .prefTabs{margin-bottom:9px}
+ .mapPrefs .prefRow{font-size:15px;min-height:44px;padding:9px 11px}
+ .mapPrefs .prefFooter{padding:9px 0 max(10px,env(safe-area-inset-bottom));margin-top:8px}
+ .canvas:has(.mapActions) .cameraTools{right:var(--edge)}
+}
+@media(max-width:540px){
+ #modal:has(.mapPrefs){inset:auto 0 0;margin:0;width:100%;max-width:none;border-radius:18px 18px 0 0;max-height:94dvh}
+ .mapPrefs{max-height:calc(94dvh - 65px)}
+}
+@media(max-width:460px){
+ .canvasTop .seg button svg{display:none}
+ .canvasTop .seg button svg+span{margin:0}
+ .canvasTop .seg button{padding-inline:7px}
+ .canvasTop .mapActions{gap:3px}
+}
+@media(max-width:379px){
+ .canvasTop .seg button{font-size:12px;padding-inline:4px!important}
+ .canvasTop .seg .betaFlag{font-size:9px;padding-inline:3px;margin-inline-start:3px}
+}
+
+/* At world scale the spanning forest carries the topology. Do not leave
+   hidden links in the hit-test layer or keyboard order. */
+.world:is([data-density="wide"],[data-density="far"]) .localWire{display:none}
+.world:is([data-density="wide"],[data-density="far"]) .artistWire:not(.stepWire,:hover,:focus-visible) .railStroke{stroke-width:max(.63px,calc(var(--size) * .7px))}
+.world[data-density="wide"] .artistWire:not(.stepWire,:hover,:focus-visible) .railStroke{stroke-width:max(.63px,calc(var(--size) * .5px))}
+.world:is([data-density="wide"],[data-density="far"]) .artistWire:not(.primaryWire,.stepWire,.tie4,.tie3,:hover,:focus-visible) .railStroke{opacity:calc(var(--fade) * .85)}
+.world:is([data-density="wide"],[data-density="far"]) .artistWire .hitWire{stroke-width:5}
+.world:is([data-density="wide"],[data-density="far"]) .artistWire.tie2:not(.primaryWire,.traced,:hover,:focus-visible) .arrowHead{display:none}
+.world .artistWire.traced .railStroke{opacity:1;stroke-width:calc(var(--size) * 1px + .55px)}
+.world:is([data-density="wide"],[data-density="far"]) .artistWire.traced:not(.stepWire,:hover,:focus-visible) .railStroke{opacity:1;stroke-width:calc(var(--size) * .85px)}
+.world[data-density="wide"] .artistWire.traced:not(.stepWire,:hover,:focus-visible) .railStroke{stroke-width:calc(var(--size) * .68px)}
+
+
+.tone4{color:#93254a}.tone3{color:#414b99}.tone2{color:#705849}.tone1{color:#746582}
+.relationBadge{font:600 16px/1.55 var(--sans);text-align:center;margin:0 0 14px}
+.relationBadge::before{content:"";display:inline-block;vertical-align:middle;width:28px;margin-inline-end:9px;border-top:1.4px solid currentColor}
+.relationBadge.tone4::before{border-top-width:3px}
+.relationBadge.tone3::before{border-top-width:2.5px}
+.relationBadge.tone1::before{border-top-style:dashed}
+.contactEntry .tone4,.contactEntry .tone3{font-weight:650}
+.directionSummary{font-size:15px;color:var(--inkAccent);font-weight:600;margin:8px 0}
+.bookmarkCount{margin:7px 0}
+.artistWire .arrowHead{stroke:var(--white);stroke-width:1.15;paint-order:stroke fill;stroke-linejoin:round;opacity:1}
+@media(max-width:700px){body:has(.mapPreferencesButton) .mapActions button[data-act=expand]{display:grid;place-items:center}}
+
+
+/* A route stays on the map. Keep surrounding creators available for exploration. */
+.canvas .pathCrumb:not([hidden]){position:absolute;z-index:2;top:75px;left:50%;transform:translateX(-50%);display:flex;max-width:min(840px,calc(100% - 2 * var(--edge)));height:auto;gap:4px;padding:4px 6px;border:1px solid #e5c29e;border-radius:13px;background:#fffdf7fa;box-shadow:0 3px 14px #74391312}
+.routeStrip{display:flex;align-items:center;gap:4px;min-width:0;overflow-x:auto;scrollbar-width:thin;overscroll-behavior-x:contain;scrollbar-color:#d5b58d transparent}
+.pathCrumb .icon{flex:none;width:33px}
+.pathCrumb button:hover,.pathCrumb button:focus-visible{background:#f9ecd9}
+.pathCrumb .routeStrip button{display:flex;align-items:center;gap:6px;padding:3px 7px;white-space:nowrap;flex:none;width:auto;color:#462c23;font:600 14px/1.4 var(--sans)}
+.routeStrip b{display:grid;place-items:center;background:#ac3f18;color:#fffefb;min-width:20px;height:20px;border-radius:50%;font:600 12px/1 var(--sans)}
+.routeStrip i{font:16px/1 var(--sans);color:#af4b22}
+.world.showPath .wire:not(.stepWire,:focus-visible,:hover){opacity:.12}
+.world.showPath .stop:not(.onRoute,:focus-visible,:hover){opacity:.23}
+.world.showPath .stop:not(.onRoute,:focus-visible,:hover) .stopName{visibility:hidden}
+.world.showPath .onRoute .stopName{fill:#592810;stroke:#fffdf4;stroke-width:6px;font-weight:700}
+.world.showPath .onRoute .personHalo{stroke:#c64c1e;stroke-width:3px;vector-effect:non-scaling-stroke;fill:#ffdf7a}
+.world.showPath .onRoute .personTrace{stroke:#fff1bf}
+.world.showPath .stepWire .railStroke{opacity:1;stroke:#c64c1e;stroke-linecap:round}
+.world.showPath .artistWire.stepWire .railStroke{stroke-width:4.5}
+.world.showPath .artistWire.stepWire:hover .railStroke{stroke:#953318;stroke-width:5.5}
+.routeNumber circle{stroke:#fffdf1;stroke-width:2px;fill:#af3e14}
+.routeNumber text{fill:white;stroke:none;font:700 12px/1 var(--sans)}
+.canvas:has(.showPath) .areaPins{display:none}
+@media(max-width:680px),(max-height:530px){
+ .canvas .pathCrumb:not([hidden]){top:57px;gap:0;padding:3px 4px;width:max-content}
+ .pathCrumb .routeStrip button{font-size:13px;padding-inline:4px}
+ .pathCrumb .icon{width:30px}
+}
+.routeNamePlate{fill:#fffef9;stroke:#e5c19a;stroke-width:1px}
+.routeStrip span{min-width:0;overflow:hidden;text-overflow:ellipsis}
+@media(max-width:680px){
+ .canvas .pathCrumb:has(.routeStrip button:nth-of-type(3)){width:calc(100% - 2 * var(--edge))}
+ .routeStrip:has(button:nth-of-type(3)){display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1px 4px;flex:1;max-height:67px;overflow-y:auto}
+ .routeStrip:has(button:nth-of-type(3)) i{display:none}
+ .pathCrumb .routeStrip button{min-width:0}
+ .routeStrip b{flex-shrink:0}
+}

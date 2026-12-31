@@ -7,8 +7,19 @@ const imageFile=a=>esc(a.file)+(a.sha?'?v='+esc(a.sha):'');
 const dico=rows=>Object.fromEntries(rows.map(x=>[x.id,x]));
 const glyphs={random:'M3 6h2c5 0 8 12 13 12h3m-3-3 3 3-3 3M3 18h2c2 0 3.4-1.8 4.7-3.5M14 9.5C15.3 7.7 16.5 6 18 6h3m-3-3 3 3-3 3',search:'M20 20l-5-5 M17 10a7 7 0 1 1-14 0 7 7 0 1 1 14 0',net:'M7 6h10M6 8l5 9m7-9-5 9M8 5a2.5 2.5 0 1 1-5 0 2.5 2.5 0 1 1 5 0M21 5a2.5 2.5 0 1 1-5 0 2.5 2.5 0 1 1 5 0M14.5 18a2.5 2.5 0 1 1-5 0 2.5 2.5 0 1 1 5 0',route:'M5 5h8l6 6v8M3 3h4v4H3zM17 17h4v4h-4zM11 3v4',career:'M3 17h5l9-9h4M3 7h5l9 10h4M3 12h18',list:'M4 5h1m3 0h12M4 12h1m3 0h12M4 19h1m3 0h12',filter:'M3 7h4m4 0h10M3 17h10m4 0h4M7 5h4v4H7zM13 15h4v4h-4z',back:'M19 12H4m6-6-6 6 6 6',close:'M5 5l14 14M19 5 5 19',more:'M4 12h.2M12 12h.2M20 12h.2',pin:'M9 3h6l1 7 3 4H5l3-4zM12 14v7',add:'M12 4v16M4 12h16',minus:'M4 12h16',play:'M7 4l12 8-12 8z',pause:'M8 5v14M16 5v14',save:'M6 4h12v17l-6-5-6 5z',download:'M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4',path:'M5 5h11a4 4 0 0 1 0 8H8a3 3 0 0 0 0 6h11M3 3h4v4H3zM17 17h4v4h-4z',forward:'M4 12h16m-6-6 6 6-6 6',book:'M12 6C8 3 4 4 3 4v14c4-1 6 0 9 2 3-2 6-3 9-2V4c-4-1-6 0-9 2v14'};
 function ico(k,size=17){return '<svg width="'+size+'" height="'+size+'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="'+(k==='more'?3.5:1.8)+'" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="'+glyphs[k]+'"/></svg>'}
-function btn(act,t,g='',cl='btn'){t=T(t);return '<button data-act="'+act+'" class="'+cl+'" title="'+esc(t)+'" aria-label="'+esc(t)+'">'+(g?ico(g):'')+(cl==='icon'?'':'<span>'+esc(t)+'</span>')+'</button>'}
-function seg(key,val,opts){return '<div class="seg">'+opts.map(([id,t,g])=>'<button data-'+key+'="'+id+'" class="'+(val===id?'on':'')+'" aria-pressed="'+(val===id)+'">'+(g?ico(g,16):'')+'<span>'+esc(T(t))+'</span></button>').join('')+'</div>'}
+function btn(act,t,g='',cl='btn',beta=false){
+ t=T(t);
+ const label=esc(t+(beta?' Beta':''));
+ return '<button data-act="'+act+'" class="'+cl+'" title="'+label+'" aria-label="'+label+'">'+(g?ico(g):'')+
+  (cl==='icon'?'':'<span>'+esc(t)+'</span>')+(beta?'<small class="betaFlag">Beta</small>':'')+'</button>'
+}
+function seg(key,val,opts){
+ return '<div class="seg">'+opts.map(([id,t,g])=>{
+  const beta=key==='view'&&id==='metro';
+  return '<button data-'+key+'="'+id+'" class="'+(val===id?'on':'')+'" aria-pressed="'+(val===id)+'">'+(g?ico(g,16):'')+
+   '<span>'+esc(T(t))+'</span>'+(beta?'<small class="betaFlag">Beta</small>':'')+'</button>'
+ }).join('')+'</div>'
+}
 function select(id,val,opts){return '<select aria-label="'+esc(T(opts[0][1]))+'" id="'+id+'">'+opts.map(([v,t])=>'<option value="'+v+'" '+(v===val?'selected':'')+'>'+esc(T(t))+'</option>').join('')+'</select>'}
 const kind=k=>T(({credit:'署名',circle:'社团',work:'作品',event:'场次',site:'站点',world:'世界观',series:'系列',page:'网页'})[k]||k);
 const status=k=>T(({direct:'原页直载',cross:'跨页互证',seed:'种子待复核',secondary:'二手线索',candidate:'候选',unknown:'暂未找到',conflict:'有冲突',rejected:'已否定'})[k]||k);
@@ -37,12 +48,14 @@ Object.assign(glyphs,{
 });
 let D,N,E,S,P,searchIndex,model,visible=[],archive,mapProofs=[],timer,toastTimer,historyStack=[],resizeTimer;
 const adminView=false;
-const initial={anchor:'',page:'net',focus:'n3',preferred:'n3',card:false,view:'net',year:2015,month:0,timeZoom:0,timeStart:0,mode:'until',strength:'browse',core:false,adult:true,occasions:false,candidates:false,pins:[],excluded:[],path:[],pair:[],via:'credits',expand:false,story:0,shelf:'refs',q:'',limit:32};
+const initial={anchor:'',page:'net',focus:'n3',preferred:'n3',card:false,view:'net',year:2015,month:0,timeZoom:0,timeStart:0,mode:'until',strength:'browse',minRelation:2,core:false,adult:true,occasions:false,candidates:false,pins:[],excluded:[],path:[],pair:[],via:'credits',expand:false,story:0,shelf:'refs',q:'',limit:32};
 let state=structuredClone(initial),autoClock=false;
 let hideDormant=!adminView&&preference('atlas-hide-dormant','0')==='1';
+let showEdge=preference('atlas-show-edge','0')==='1';
+const edgeHidden=id=>!adminView&&!showEdge&&isEdgeCreator(id);
 try{autoClock=localStorage.getItem('atlas-clock-auto')==='1'}catch{}
 function nodeAllowed(n){
- return !!n&&!state.excluded.includes(n.id)&&(state.adult||!isNsfw(n.id))&&(!state.core||n.scope!=='related')
+ return !!n&&!edgeHidden(n.id)&&!state.excluded.includes(n.id)&&(state.adult||!isNsfw(n.id))&&(!state.core||n.scope!=='related')
 }
 function passes(e,profile=false){
  if(!nodeAllowed(N[e.a])||!nodeAllowed(N[e.b])||((e.kind==='bookmark'||e.work&&N[e.work])&&!nodeAllowed(N[e.work])))return false;
@@ -67,6 +80,7 @@ function filteredGraph(){
    if(!hidden?.has(id)&&!g.graph.has(id)&&hasStart(id))g.graph.set(id,new Map())
   }
  }
+ if(adminView&&state.view==='net'&&window.atlasReview?.filterGraph)return window.atlasReview.filterGraph(g);
  return g
 }
 function chooseArtist(g,previous='',area='all'){
@@ -107,15 +121,33 @@ function shuffleArtist(){
 }
 function compute(){
  let g=filteredGraph(),path=[],why='';
+ if(!adminView&&!showEdge){
+  // Preferences also apply to deep links, saved paths and the Back button.
+  if(edgeHidden(state.focus)){
+   if(sheetOpen())closeSheet();
+   state.card=false;sheetStack=[];sheetMode='front';sheetCat='全部';
+   state.focus=state.preferred=[state.anchor,initial.focus].find(id=>g.graph.has(id)&&isArtist(id))||chooseArtist(g)||initial.focus;
+   state.anchor=''
+  }
+  if(edgeHidden(state.anchor))state.anchor='';
+  if(edgeHidden(state.preferred))state.preferred=state.focus;
+  if(state.path.some(edgeHidden)||state.pair.some(edgeHidden)){state.path=[];state.pair=[]}
+  sheetStack=sheetStack.filter(t=>!edgeHidden(t.id))
+ }
  visible=g.edges;
  if(state.pair.length){
   let [a,b]=state.pair;
-  path=shortest(visible,a,b,state.via);
+  // Shared-credit routes must project to actual person-to-person links.
+  const people=state.via==='credits'&&isArtist(a)&&isArtist(b);
+  const eligible=people?visible.filter(e=>e.kind==='credit'&&isArtist(e.a)&&N[e.b]?.kind==='work'):visible;
+  const routes=displayPreferences.links?eligible:eligible.filter(e=>!adultConnection(e));
+  path=shortest(routes,a,b,state.via);
   if(path.length&&state.strength!=='strict'){
-   let direct=shortest(visible.filter(e=>e.status==='direct'),a,b,state.via);
+   let direct=shortest(routes.filter(e=>e.status==='direct'),a,b,state.via);
    if(direct.length===path.length)path=direct
   }
-  if(!path.length)why=T('所选时点与筛选条件下，两个节点之间没有相通的记录。');
+  if(!path.length)why=!displayPreferences.links&&shortest(eligible,a,b,state.via).length?
+   T('这条路线经过已隐藏的 NSFW 连线。可在「筛选与显示」中打开。'):T('所选时点与筛选条件下，两个节点之间没有相通的记录。');
  }else if(state.path.length){
   if(connected(visible,state.path))path=state.path;
   else why=T('所选时点尚未连通整条路线。')
@@ -133,6 +165,12 @@ function compute(){
  }
  if(m.social&&!m.points.size&&!why)why="这个时点还没有可画出的创作者";
  m.why=why;
+ m.route=path;
+ m.stations=path.filter(isArtist);
+ if(m.stations.length<2)m.stations=m.path;
+ for(const [i,id] of m.stations.entries()){
+  const p=m.points.get(id);if(p){p.stepNumber=i+1;p.onPath=true}
+ }
  return m
 }
 function commit(save=true){
@@ -273,6 +311,7 @@ function updateCanvas(preserve=false){
  let changed=old?.metro!==model.metro||(model.metro&&old?.root!==model.root);
  let stage=$('.mapwrap'),msg=$('.missingGraph');
  if(!stage)return;
+ if(!adminView)syncFilterButton();
  if(!stage.querySelector('.world')){
   stage.innerHTML='<svg id="chart" aria-label="'+T('创作关系')+'" width="100%" height="100%"><g class="world"></g></svg><div class="mapTip" id="mapHint" role="tooltip" hidden></div>';
   bindPan(stage)
@@ -281,12 +320,13 @@ function updateCanvas(preserve=false){
  msg.hidden=!model.why;
  msg.innerHTML=model.why?'<span>'+esc(model.why)+'</span>'+(state.path.length||state.pair.length?btn('clearpath',T('退出路线'),'','chip'):btn('date',T('选择时间'),'','chip')):'';
  stage.classList.toggle('isolated',!!model.why&&!model.g.degree(model.root));
- let crumb=$('.pathCrumb');
+ const crumb=$('.pathCrumb'),onRoute=model.path.length>1;
  if(crumb){
-  let ids=state.pair.length?state.pair:state.path;
-  crumb.innerHTML=ids.length?'<span>'+esc(briefTitle(ids[0],12))+' → '+esc(briefTitle(ids.at(-1),12))+'</span>'+btn('clearpath',T('退出路线'),'close','icon'):'';
-  crumb.hidden=!ids.length
+  const stops=model.stations.map((id,i)=>'<button type="button" data-route-stop="'+esc(id)+'" title="'+esc(title(id))+'"><b>'+(i+1)+'</b><span>'+esc(briefTitle(id,16))+'</span></button>');
+  crumb.innerHTML=onRoute?'<div class="routeStrip">'+stops.join('<i aria-hidden="true">→</i>')+'</div>'+btn('fitPath',T('查看整条路线'),'fit','icon')+btn('clearpath',T('退出路线'),'close','icon'):'';
+  crumb.hidden=!onRoute
  }
+ if(onRoute&&model.path.join('~')!==old?.path?.join('~'))preserve=false;
  drawMap(model,visible,preserve&&!changed);
  if(requestedArea){const area=requestedArea;requestedArea='';visitGroup(area)}
  if(preserve&&model.social&&old?.root!==model.root&&model.root)ensureArtistInView();
@@ -324,16 +364,21 @@ function toggleClock(){
  if(autoClock)revealClock(false);
  setTimeout(()=>{if(state.page==='net')updateCanvas(true)},250)
 }
+function hasFilters(){
+ return !!(state.excluded.length||state.candidates||state.occasions||state.core||!state.adult||state.strength!=='browse'||
+  (!adminView&&(showEdge||hideDormant||state.view==='net'&&state.minRelation>2)))
+}
 function renderNet(preserve=false){
  let filt=state.strength==='strict'?T('仅原页'):state.strength==='checked'?T('已核'):T('筛选');
- let extra=!!(state.excluded.length||state.candidates||state.occasions||state.core||!state.adult||state.strength!=='browse');
+ let extra=hasFilters();
  $('#main').innerHTML='<div class="workspace"><div class="canvas">'+
- '<div class="mapwrap" tabindex="0" aria-label="'+T('拖拽平移，滚轮缩放，Home 回到选中节点')+'"></div>'+
+  '<div class="mapwrap" tabindex="0" aria-label="'+T('拖拽平移，滚轮缩放，Home 回到选中节点')+(state.view==='net'?' '+T('按住鼠标右键左右拖动，点击右下角的角度可回正。'):'')+'"></div>'+
  '<div class="canvasTop"><div class="row">'+seg('view',state.view,[['net',T('关系网'),'net'],['metro',T('地铁线'),'metro']])+
- regionTools()+'<div class="histBack">'+btn('back',T('上一步'),'back','icon')+'</div><div class="pathCrumb" hidden></div></div>'+
- '<div class="mapActions">'+btn('random',T('随机'),'random')+btn('filter',filt,'filter',extra?'btn on':'btn')+btn('compare',T('找路径'),'path')+btn('expand',state.view==='net'?(state.expand?T('精简连线'):T('展开选中人的连线')):(state.expand?T('收起支线'):T('展开支线')),state.expand?'fold':'net','icon')+btn('fit',T('查看全图'),'fit','icon')+btn('more',T('收藏与导出'),'more','icon')+'</div></div>'+
- networkOptions()+'<div class="areaPins" hidden></div><div class="missingGraph" hidden></div><div class="keyBox"></div>'+
- '<div class="cameraTools"><div class="zoomset">'+btn('out',T('缩小地图'),'minus','icon')+'<button data-act="fit" class="zoomPct" title="'+T('显示整幅图')+'">100%</button>'+btn('in',T('放大地图'),'add','icon')+'</div>'+
+ regionTools()+'<div class="histBack">'+btn('back',T('上一步'),'back','icon')+'</div></div>'+
+ '<div class="mapActions">'+btn('random',T('随机'),'random')+(adminView?btn('filter',filt,'filter',extra?'btn on':'btn'):'')+btn('compare',T('找路径'),'path','btn',true)+btn('expand',state.view==='net'?(state.expand?T('精简连线'):T('展开选中人的连线')):(state.expand?T('收起支线'):T('展开支线')),state.expand?'fold':'net','icon')+btn('fit',T('查看全图'),'fit','icon')+btn('more',T('收藏与导出'),'more','icon')+'</div></div>'+
+ networkOptions()+'<div class="pathCrumb" role="group" aria-label="'+esc(T('发现线'))+'" hidden></div><div class="areaPins" hidden></div><div class="missingGraph" hidden></div><div class="keyBox"></div>'+
+  '<div class="cameraTools"><button type="button" class="levelMap" data-act="levelMap" hidden title="'+esc(T('回正关系网'))+'" aria-label="'+esc(T('回正关系网'))+'"><span aria-hidden="true">↺</span><b></b></button>'+
+  '<div class="zoomset">'+btn('out',T('缩小地图'),'minus','icon')+'<button data-act="fit" class="zoomPct" title="'+T('显示整幅图')+'">100%</button>'+btn('in',T('放大地图'),'add','icon')+'</div>'+
  btn('center',T('回到选中节点'),'target','icon')+'</div>'+
  '<aside id="sheet" aria-label="'+T('档案')+'" hidden></aside></div>'+
  '<div class="shelfClock">'+timeline()+pinTimeControl()+'</div><button class="wakeEdge" aria-label="'+T('唤出时间轴')+'"><i></i></button></div>';
@@ -344,6 +389,7 @@ function render(){
  hideHits();
  $$('nav button').forEach(el=>el.classList.toggle('on',el.dataset.page===state.page));
  document.body.classList.toggle('mapping',state.page==='net');
+ if(!adminView)syncFilterButton();
  if(state.page==='net')renderNet();
  if(state.page==='about')aboutProject();
  if(state.page==='notes')notes();
@@ -360,7 +406,131 @@ function viewSwitch(view){
  render()
 }
 
+// One reader entry point. Map filters travel with a saved view, preferences stay on this device.
+function syncFilterButton(){
+ $('#displaySettings')?.classList.toggle('filterActive',hasFilters())
+}
+function prefSelect(id,label,items,current){
+ return '<div class="prefSelect"><label for="'+id+'">'+esc(T(label))+'</label><select id="'+id+'">'+items.map(([key,text])=>
+  '<option value="'+key+'"'+(key===current?' selected':'')+'>'+esc(T(text))+'</option>').join('')+'</select></div>'
+}
+function nodeSizeSelect(){
+ return prefSelect('sizeMetric','节点大小',[['equal','全部等大'],...Object.entries(sizeMetrics).map(([key,label])=>[key,T('按{0}',T(label))])],sizeNodes?sizeMetric:'equal')
+}
+function mapPreferences(tab='display'){
+ const tabs=[['display','显示'],['filters','筛选'],['adult','NSFW']];
+ const group=body=>'<div class="prefGroup">'+body+'</div>';
+ const display=group(prefSwitch('showEdge','显示边缘创作者',showEdge,'打开后显示灰边节点和相关连线，地区人数也会计入这些创作者。')+activitySwitch())+
+  group(nodeSizeSelect()+prefSwitch('netNames','显示译名',showTranslations,'切换建议译名和原署名，悬停可同时查看')+
+   prefSwitch('selectedFace','选中头像常显',keepSelectedFace,'始终显示选中头像，缩小时仍显示。没有头像时保留首字。')+
+   prefSwitch('dragNodes','拖动节点',dragNodes,'开启后可单独移动节点。关闭时，从节点或空白处拖动都能平移画布。'));
+ const relation=prefSelect('minRelation','关系网连线',[[4,'仅往来与友链'],[3,'含共同创作'],[2,'含共同参与和关注'],[1,'也看当年同场发行']],state.occasions?1:state.minRelation||2);
+ const level=prefSelect('strength','证据范围',[['browse','探索 · 含原图及二手线索'],['checked','已核 · 原页及跨页互证'],['strict','严格 · 只留原页直载']],state.strength);
+ const filters=group(relation+'<p id="tieHint" class="prefSub">'+esc(T('前两档显示所有符合条件的连线。档案保留各条联系及出处。'))+'</p>')+
+  group(level+prefSwitch('candidates','显示候选身份连线',state.candidates,'严格模式始终排除候选。',true)+
+        prefSwitch('core','收起标为关联创作的外围作品',state.core,'',true))+
+  '<form class="excludeForm"><label for="exclude">'+esc(T('临时排除（署名、作品或编号，用逗号分隔）'))+'</label>'+
+  '<div class="excludeLine"><input class="input" id="exclude" list="names" autocomplete="off" aria-describedby="error">'+
+  '<button type="submit" class="btn">'+esc(T('排除'))+'</button></div><datalist id="names"></datalist>'+
+  '<div id="error" class="accent" role="alert"></div><div class="excludedList"></div></form>';
+ const adult=group(prefSwitch('adult','显示标有 NSFW 的成人作品和封面',state.adult,'',true))+nsfwRows();
+ const contents={display,filters,adult};
+ modal(T('筛选与显示'),'<section class="prefsPanel mapPrefs"><div class="prefTabs" role="group" aria-label="'+esc(T('筛选与显示'))+'">'+
+  tabs.map(([name,label])=>'<button type="button" data-pref-tab="'+name+'" aria-pressed="'+(tab===name)+'" aria-controls="pref-'+name+'">'+esc(T(label))+'</button>').join('')+
+  '</div><div class="prefContents">'+tabs.map(([name])=>'<div id="pref-'+name+'"'+(tab===name?'':' hidden')+'>'+contents[name]+'</div>').join('')+
+  '</div><div class="prefFooter"><button type="button" class="textlink" data-restore-group>'+T('恢复本组默认值')+'</button>'+btn('close','完成','','btn primary')+'</div></section>');
+ const panel=$('#modal .mapPrefs'),ex=panel.querySelector('#exclude');
+ panel.querySelector('#minRelation').setAttribute('aria-describedby','tieHint');
+ panel.querySelector('#sizeMetric').title=T('关系网显示');
+ let committed=false;
+ function sync(){
+  for(const row of panel.querySelectorAll('[data-filter]')){
+   const key=row.dataset.filter;
+   row.disabled=key==='candidates'&&state.strength==='strict';
+   row.setAttribute('aria-checked',String(state[key]))
+  }
+  panel.querySelector('.excludedList').innerHTML=state.excluded.map(id=>'<button type="button" class="chip" data-unexclude="'+esc(id)+'" title="'+esc(T('移除'))+'">'+esc(briefTitle(id,19))+' ×</button>').join('');
+  syncFilterButton();syncNSFW()
+ }
+ function apply(changes){
+  if(!committed){commit();committed=true;const back=$('[data-act=back]');if(back)back.disabled=false}
+  Object.assign(state,changes);
+  const excluded=id=>!!id&&!nodeAllowed(N[id]);
+  if(excluded(state.focus)){
+   if(sheetOpen())closeSheet();
+   state.card=false;state.anchor='';
+   state.focus=state.preferred=[initial.focus,...Object.keys(D.artistStarts||{})].find(id=>isArtist(id)&&nodeAllowed(N[id]))||initial.focus
+  }
+  if(excluded(state.anchor))state.anchor='';
+  if(excluded(state.preferred))state.preferred=state.focus;
+  if([...state.pair,...state.path].some(excluded)){state.path=[];state.pair=[]}
+  sheetStack=sheetStack.filter(x=>!excluded(x.id));
+  hideHits();sync();refreshPreferences();
+  if(state.page==='about')aboutProject();
+  if(state.page==='archive'&&archive)archiveList();
+  if(state.page==='notes')notes()
+ }
+ function reset(){
+  if(tab==='display'){
+   setNetNames(true);setSelectedFace(true);setSizing(false,'both');setShowEdge(false,false);
+   dragNodes=false;savePreference('atlas-drag-nodes','0');
+   hideDormant=false;savePreference('atlas-hide-dormant','0');
+   for(const act of ['netNames','selectedFace','dragNodes','activity'])panel.querySelector('[data-act='+act+']').setAttribute('aria-checked',String(['netNames','selectedFace'].includes(act)));
+   panel.querySelector('#sizeMetric').value='equal';sync();refreshPreferences();
+   if(state.page==='about')aboutProject()
+  }else if(tab==='filters'){
+   panel.querySelector('#strength').value='browse';panel.querySelector('#minRelation').value='2';
+   ex.value='';panel.querySelector('#error').textContent='';
+   apply({strength:'browse',candidates:false,core:false,occasions:false,minRelation:2,excluded:[]})
+  }else{
+   Object.assign(displayPreferences,nsfwDefaults(uiLanguage));savePreference(nsfwKey(uiLanguage),JSON.stringify(displayPreferences));
+   apply({adult:true})
+  }
+ }
+ panel.addEventListener('click',event=>{
+  const b=event.target.closest('button');if(!b||b.disabled)return;
+  const data=b.dataset;
+  if(data.prefTab){
+   tab=data.prefTab;
+   for(const el of panel.querySelectorAll('[data-pref-tab]')){
+    const visible=el.dataset.prefTab===tab;
+    el.setAttribute('aria-pressed',String(visible));
+    panel.querySelector('#'+el.getAttribute('aria-controls')).hidden=!visible
+   }
+   panel.querySelector('.prefContents').scrollTop=0
+  }else if(data.filter)apply({[data.filter]:!state[data.filter]});
+  else if(data.unexclude)apply({excluded:state.excluded.filter(x=>x!==data.unexclude)});
+  else if(data.restoreGroup!==undefined)reset()
+ });
+ panel.addEventListener('change',event=>{
+  const {id,value}=event.target;
+  if(id==='sizeMetric'){
+   setSizing(value!=='equal',value);
+   if(state.page==='net'&&board?.model.social){
+    for(const p of board.nodes.values())p.r=creatorRadius(p);
+    $('.mapTip').hidden=true;paintBoard()
+   }
+  }
+  if(id==='strength')apply({strength:value});
+  if(id==='minRelation')apply({minRelation:Math.max(2,Number(value)),occasions:value==='1'})
+ });
+ ex.addEventListener('input',()=>{
+  const q=ex.value.trim();
+  panel.querySelector('#error').textContent='';
+  panel.querySelector('#names').innerHTML=q?getSearch(q,16).map(x=>'<option value="'+esc(x.id)+'">'+esc(title(x.id))+'</option>').join(''):''
+ });
+ panel.querySelector('form').addEventListener('submit',event=>{
+  event.preventDefault();
+  const ids=ex.value.split(/[,，]/).filter(x=>x.trim()).map(lookup);
+  if(!ids.length)return;
+  if(ids.some(x=>!x)){panel.querySelector('#error').textContent=T('有名称无法唯一定位，请选择候选或填写编号。');return}
+  apply({excluded:[...new Set([...state.excluded,...ids])]});
+  ex.value='';panel.querySelector('#names').innerHTML='';ex.focus()
+ });
+ sync()
+}
 function filterBox(){
+ if(!adminView)return mapPreferences('filters');
  const check=(id,t)=>'<label><input type="checkbox" id="'+id+'" '+(state[id]?'checked':'')+'> '+T(t)+'</label>';
  modal(T('筛选关系与时间'),'<label for="strength">'+T('证据范围')+'</label>'+select('strength',state.strength,[['browse',T('探索 · 含原图及二手线索')],['checked',T('已核 · 原页及跨页互证')],['strict',T('严格 · 只留原页直载')]])+
  '<p class="hint">'+T('原页证实当次列名。署名沿原图分组，身份判断另列于档案。虚线表示二手或候选。严格模式始终排除候选。')+'</p>'+check('candidates',T('显示候选身份连线'))+check('occasions',T('显示同场发行的不同作品所关联的创作者'))+check('core',T('收起标为关联创作的外围作品'))+check('adult',T('显示标有 NSFW 的成人作品和封面'))+
@@ -389,19 +559,48 @@ function lookup(s){
  let approx=D.nodes.filter(n=>suggestedNames(n.id).some(t=>norm(t).includes(s)));
  return approx.length===1?approx[0].id:null;
 }
+const pathExamples=[['n344','n3'],['n331','s-cc47609e507e8058']];
+const routeName=id=>localNames[id]||rawTitle(id);
+function setRouteEndpoints(a,b){
+ for(const [key,id] of [['from',a],['to',b]]){
+  const field=$('#'+key);
+  field.value=id?routeName(id):'';
+  field.dataset.endpoint=id||''
+ }
+ $('#error').textContent='';
+ $('#names').innerHTML=''
+}
+function routeEndpoint(key){
+ const field=$('#'+key),id=field.dataset.endpoint;
+ return id&&field.value===routeName(id)?id:lookup(field.value)
+}
 function compare(){
- let [a,b]=state.pair.length?state.pair:[state.focus,state.focus==='n331'?'midori':'n331'];
- modal(T('找一条可查的路径'),'<div class="tags">'+[['teaf','Teaf → Shig'],['aero','Aerogryph → 冬風書館'],['kk','ぱりぽい → 智也'],['mid','みどりのはら → Shig']].map(([id,t])=>'<button data-preset="'+id+'" class="chip">'+t+'</button>').join('')+
- '<label for="from">'+T('起点')+'</label><input id="from" class="input" list="names" value="'+esc(title(a))+'"><label for="to">'+T('终点')+'</label><input class="input" list="names" id="to" value="'+esc(title(b))+'">'+namesList()+
- '<label for="via">'+T('允许经过')+'</label>'+select('via',state.via,[['credits',T('共享署名')],['all',T('创作、隶属与出链')],['links',T('友链、迁址、收藏和关注 · 仅顺向')]])+
- '<label><input type="checkbox" id="hidekg" '+(state.excluded.includes('n3')?'checked':'')+'> '+T('临时移除四葉かげろう / kagerow')+'</label><p class="hint">'+T('按关系步数找最短路径。长度相同时优先全程有原页的路线。同场、同平台和公开谈话不参与捷径。候选与原页条件在筛选中设置。')+'</p><div class="row">'+btn('find',T('计算路径'),'path','btn primary')+btn('filter',T('更多筛选'))+'</div><div id="error" class="accent"></div>')
+ const examples=pathExamples.map(([a,b],i)=>N[a]&&N[b]?
+  '<button type="button" data-preset="'+i+'" class="chip" title="'+esc(rawTitle(a)+' → '+rawTitle(b))+'">'+esc(routeName(a))+' → '+esc(routeName(b))+'</button>':'').join('');
+ const field=(id,label)=>'<label for="'+id+'">'+T(label)+'</label><input class="input" list="names" autocomplete="off" id="'+id+'">';
+ modal(T('找一条可查的路径'),'<div class="routeFinder">'+
+  (examples?'<div class="routeExamples"><b>'+T('示例路线')+'</b><div class="tags">'+examples+'</div></div>':'')+
+  field('from','起点')+field('to','终点')+'<datalist id="names"></datalist>'+
+  '<p class="hint">'+T('沿共同署名查找最短路径。可用底部时间轴调整年份。')+'</p>'+
+  '<div class="row">'+btn('find',T('计算路径'),'path','btn primary')+'</div><div id="error" class="accent" role="alert"></div></div>');
+ setRouteEndpoints(...(state.pair.length?state.pair:[state.focus,'']));
+ for(const field of $$('.routeFinder input')){
+  field.addEventListener('input',()=>{
+   field.dataset.endpoint='';$('#error').textContent='';
+   const q=field.value.trim();
+   $('#names').innerHTML=q?getSearch(q,16).map(x=>'<option value="'+esc(routeName(x.id))+'">'+esc(rawTitle(x.id))+'</option>').join(''):''
+  });
+  field.addEventListener('keydown',e=>{
+   if(e.key==='Enter'&&!e.isComposing){e.preventDefault();$('[data-act=find]').click()}
+  })
+ }
 }
 function storage(){try{return JSON.parse(localStorage.getItem('kemono-saved-v2')||'[]').filter(x=>validState(restoreIds(x?.state)))}catch{return []}}
 function correction(){return ''}
 function more(){
  let saved=storage();
  modal(T('观察路线'),'<div class="row">'+btn('save',T('保存当前观察'),'save','btn primary')+btn('export',T('导出子图与证据'),'download')+btn('share',T('复制本地链接'),'path')+'</div><p class="hint">'+T('记录焦点、线路、年份、筛选和固定入口。收藏保存在此浏览器。导出使用 JSON，不含私人笔记。')+'</p><section class="space"><h3>'+T('已保存')+'</h3>'+
- (saved.map((x,i)=>'<div class="entry"><button data-load="'+i+'">'+esc(x.name)+'</button><button data-remove="'+i+'">'+T('移除')+'</button></div>').join('')||'<p class="hint">'+T('还没有收藏。')+'</p>')+'</section><div class="row">'+btn('settings',T('显示设置'))+btn('help',T('图例与读法'),'book')+btn('reset',T('恢复默认'))+'</div>')
+ (saved.map((x,i)=>'<div class="entry"><button data-load="'+i+'">'+esc(x.name)+'</button><button data-remove="'+i+'">'+T('移除')+'</button></div>').join('')||'<p class="hint">'+T('还没有收藏。')+'</p>')+'</section><div class="row">'+(adminView?btn('settings',T('显示设置')):'')+btn('help',T('图例与读法'),'book')+btn('reset',T('恢复默认'))+'</div>')
 }
 function exportPrintedData(nodes,profiles,edges){
  // Keep print records attached to a visible credit in this export only.
@@ -446,7 +645,7 @@ function projectContact(id){
 }
 function aboutProject(){
  const published=new Set([...Object.keys(D.artistStarts||{}),...D.edges.filter(e=>e.date&&e.date.slice(0,4)<='2015'&&!['rejected','unknown','conflict','candidate'].includes(e.status)).flatMap(e=>[e.a,e.b])]);
- const count=k=>D.nodes.filter(n=>k==='credit'?isArtist(n.id)&&published.has(n.id):n.kind===k).length.toLocaleString(uiLanguage);
+ const count=k=>D.nodes.filter(n=>k==='credit'?isArtist(n.id)&&published.has(n.id)&&!edgeHidden(n.id):n.kind===k).length.toLocaleString(uiLanguage);
  const route='jp13-c86-seiga';
  $('#main').innerHTML='<article class="aboutPage"><div class="aboutLead"><span class="liveTag"><i></i>'+T('持续更新中')+'</span>'+
   '<h1>'+T('从一个署名，走进当年的创作网络。')+'</h1>'+
@@ -499,13 +698,16 @@ function invoke(a){
  if(a==='pinClock')return toggleClock();
  if(a==='random')return shuffleArtist();
  if(a==='center'){closeSheet();recenter();return}
+ if(a==='levelMap')return turnNetwork(-networkAngle);
  if(a==='in'||a==='out')return scaleMap(a==='in'?1.24:1/1.24);
+ if(a==='fitPath')return fitPath();
  if(a==='fit')return resetMap();
  if(a==='netNames')return toggleNetNames();
  if(a==='sizeNodes')return toggleSizing();
  if(a==='selectedFace')return toggleSelectedFace();
  if(a==='dragNodes')return toggleDragNodes();
  if(a==='activity')return toggleActivity();
+ if(a==='showEdge')return setShowEdge(!showEdge);
  if(a==='legend')return artistLegend();
  if(a==='foldKey')return foldKey();
  if(a==='contacts')return showContacts();
@@ -522,7 +724,7 @@ function invoke(a){
  if(a==='more')return more();
 
  if(a==='pin'){change({pins:state.pins.includes(id)?state.pins.filter(i=>id!==i):[...state.pins,id].slice(-5)});return}
- if(a==='reset'){setNetNames(true);setSizing(false,'both');setSelectedFace(true);movedNodes.clear();sheetMode='front';return change(structuredClone(initial))}
+ if(a==='reset'){setNetNames(true);setSizing(false,'both');setSelectedFace(true);setShowEdge(false,false);networkAngle=0;movedNodes.clear();sheetMode='front';return change(structuredClone(initial))}
  if(a==='clearpath')return change({path:[],pair:[],anchor:'',card:false});
  if(a==='expand'){
   if(state.view==='net'){
@@ -540,13 +742,12 @@ function invoke(a){
   navigator.clipboard.writeText(u).then(()=>{closeModal();toast(T('已复制本地观察链接'))}).catch(()=>modal(T('复制本地链接'),'<input class="input" value="'+esc(u)+'">'));return
  }
  if(a==='export')return exportData();
- if(a==='help')return modal(T('如何读图'),'<p>'+T('拖动画布可平移，双指或滚轮可缩放。打开右侧「拖动节点」可单独移动节点。点右下角准星回到选中节点，点百分比查看全图。')+'</p><p class="block">'+T('关系网只画创作者。实线连接共同署名者，箭头指向被提及者和友链的目标站主。地铁线以创作者为线、作品为站，支线溯到合作者。点击线段查看原始署名。')+'</p><p>'+T('点节点打开档案。底部时间轴可以拖动、滚轮缩放和按月观察。点击图钉切换自动隐藏。使用 Tab 和回车键也可选择节点。')+'</p>');
+ if(a==='help')return modal(T('如何读图'),'<p>'+T('拖动画布可平移，双指或滚轮可缩放。在「筛选与显示」中打开「拖动节点」可单独移动节点。点右下角准星回到选中节点，点百分比查看全图。')+'</p><p class="block">'+T('关系网只画创作者。实线连接共同署名者，箭头指向被提及者和友链的目标站主。地铁线以创作者为线、作品为站，支线溯到合作者。点击线段查看原始署名。')+'</p><p>'+T('点节点打开档案。底部时间轴可以拖动、滚轮缩放和按月观察。点击图钉切换自动隐藏。使用 Tab 和回车键也可选择节点。')+'</p>');
  if(a==='find'){
-  let from=lookup($('#from').value),to=lookup($('#to').value);
+  let from=routeEndpoint('from'),to=routeEndpoint('to');
   if(!from||!to||from===to){$('#error').textContent=T('请选择两个不同的唯一署名或编号。');return}
-  let excluded=state.excluded.filter(i=>i!=='n3');if($('#hidekg').checked)excluded.push('n3');
-  if(excluded.includes(from)||excluded.includes(to)){$('#error').textContent=T('起点或终点在排除名单中。');return}
-  return change({focus:from,preferred:from,anchor:'',card:false,pair:[from,to],path:[],excluded,via:$('#via').value,view:'metro',expand:false,page:'net'});
+  if(state.excluded.includes(from)||state.excluded.includes(to)){$('#error').textContent=T('起点或终点在排除名单中。');return}
+  return change({focus:from,preferred:from,anchor:'',card:false,pair:[from,to],path:[],via:'credits',view:isArtist(from)&&isArtist(to)?state.view:'metro',expand:false,page:'net'});
  }
  if(a==='setfilters'){
   let excluded=$('#exclude').value.split(/[,，]/).filter(t=>t.trim()).map(lookup);
@@ -577,6 +778,7 @@ document.addEventListener('click',ev=>{
  if(!b)return;
  let d=b.dataset;
  if(d.act!=='play')pause();
+ if(d.routeStop)return visitStep(d.routeStop);
  if(d.cluster)return visitGroup(d.cluster);
  if(d.cover)return showCover(d.cover);
  if(d.byname)return nameDetails(d.byname);
@@ -598,9 +800,10 @@ document.addEventListener('click',ev=>{
  if(d.proof!==undefined){let r=mapProofs[+d.proof];return proof(r.es,r.info)}
  if(d.edges)return proof(d.edges.split(',').map(i=>E[i]));
  if(d.src)return modal(T('来源记录'),src(d.src,true));
- if(d.preset){
-  let [a,c,v]=({teaf:['n331','shig','credits'],aero:['aero','win','links'],kk:['pari','tomoya','credits'],mid:['midori','shig','credits']})[d.preset];
-  $('#from').value=title(a);$('#to').value=title(c);$('#via').value=v;$('#hidekg').checked=false;return
+ if(d.preset!==undefined){
+  const ids=pathExamples[Number(d.preset)];
+  if(ids)setRouteEndpoints(...ids);
+  return
  }
  if(d.common){
   let theirs=visible.filter(e=>e.a===d.common&&e.kind==='credit').map(e=>e.b);
@@ -630,7 +833,7 @@ function validState(o){
  return o&&Object.hasOwn(N,o.focus)&&['net','metro'].includes(o.view)&&['net','archive','notes','about'].includes(o.page)&&
   Number.isInteger(o.year)&&o.year>=firstYear&&o.year<=lastYear&&Number.isInteger(o.month)&&o.month>=0&&o.month<=12&&
   Number.isInteger(o.timeZoom)&&o.timeZoom>=0&&o.timeZoom<=4&&Number.isInteger(o.timeStart)&&o.timeStart>=0&&o.timeStart<monthCount&&
-  ['until','year','seen','unknown'].includes(o.mode)&&['browse','checked','strict'].includes(o.strength)&&
+  ['until','year','seen','unknown'].includes(o.mode)&&(o.minRelation===undefined||[2,3,4].includes(o.minRelation))&&['browse','checked','strict'].includes(o.strength)&&
   ['pair','path','excluded','pins'].every(k=>Array.isArray(o[k])&&o[k].every(v=>typeof v==='string'&&Object.hasOwn(N,v)))&&
   (o.adult||!isNsfw(o.focus))&&(!o.anchor||Object.hasOwn(N,o.anchor))
 }
@@ -692,7 +895,10 @@ function restore(){
   }else{
    obj=restoreIds(JSON.parse(value));
   }
-  if(validState(obj)){state={...initial,...obj};if(obj.reviewBack)sheetMode='works'}
+  if(validState(obj)){
+   state={...initial,...obj};if(obj.reviewBack)sheetMode='works';
+   if(edgeHidden(obj.focus))toast('这位创作者暂列为边缘。可在「筛选与显示」中打开「显示边缘创作者」。')
+  }
  }catch{}
 }
 window.addEventListener('hashchange',()=>{restore();render()});
@@ -700,12 +906,13 @@ let readSequence=0,reviewTimer;
 async function readGraph(){
  const seq=++readSequence;
  const [next,names,dict]=await Promise.all([
-  fetch('./data/data.json?v=53f22434d6bb86e0').then(r=>{if(!r.ok)throw Error(T('无法读取图谱'));return r.json()}),
-  fetch('./data/zh-Hans.json?v=57d32c76f2078e5e').then(r=>r.ok?r.json():{}).catch(()=>({})),
-  fetch('./data/i18n.json?v=e87886f810321929').then(r=>{if(!r.ok)throw Error('Language data unavailable');return r.json()})
+  fetch('./data/data.json?v=006825f5afc9724c').then(r=>{if(!r.ok)throw Error(T('无法读取图谱'));return r.json()}),
+  fetch('./data/zh-Hans.json?v=143e1163b4314c30').then(r=>r.ok?r.json():{}).catch(()=>({})),
+  fetch('./data/i18n.json?v=0b64c00de82c000e').then(r=>{if(!r.ok)throw Error('Language data unavailable');return r.json()})
  ]);
  if(seq!==readSequence)return false;
  D=next;N=dico(D.nodes);E=dico(D.edges);S=dico(D.sources);P=dico(D.profiles);hansNames=names;atlasTexts=dict;
+ Object.defineProperty(D,'networkJobs',{value:indexNetworkJobs(D.edges)});
  const home=N.n3||D.nodes.find(n=>isArtist(n.id)&&D.edges.some(e=>e.a===n.id&&e.date&&e.date<'2010'))||D.nodes[0];
  initial.focus=initial.preferred=home.id;
  readNames();

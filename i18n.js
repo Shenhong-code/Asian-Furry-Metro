@@ -58,9 +58,14 @@ function applyLocale(){
  }
  $('#search').setAttribute('aria-label',T('搜索全库'));
  $('#langSwitch span').textContent=locales[uiLanguage][1];
- for(const [selector,label] of [['#langSwitch','语言与建议译名'],['#displaySettings','显示设置']]){
+ for(const [selector,label] of [['#langSwitch','语言与建议译名'],['#displaySettings',adminView?'显示设置':'筛选与显示']]){
   const button=$(selector);
   button.title=T(label);button.setAttribute('aria-label',button.title)
+ }
+ if(!adminView){
+  const trigger=$('#displaySettings');
+  trigger.classList.add('mapPreferencesButton');trigger.setAttribute('aria-haspopup','dialog');
+  trigger.innerHTML=ico('filter',19)+'<span>'+esc(T('筛选与显示'))+'</span>'
  }
  fitSearchHint();
  if(!searchSizeObserver&&typeof ResizeObserver!=='undefined'){
@@ -116,34 +121,56 @@ const blurredCover=id=>displayPreferences.blur&&isNsfw(id);
 function adultConnection(e){
  return isNsfw(e.a)||isNsfw(e.b)||isNsfw(e.work)||isNsfw(e.via_work)||isNsfw(e.related_work)
 }
-function displaySettings(){
+function setShowEdge(value,refresh=true,save=true){
+ if(adminView||value===showEdge)return;
+ showEdge=value;
+ if(save)savePreference('atlas-show-edge',value?'1':'0');
+ $('[data-act="showEdge"]')?.setAttribute('aria-checked',String(value));
+ if(!refresh)return;
+ hideHits();
+ if(state.page==='net')updateCanvas(true);
+ else render()
+}
+function nsfwRows(){
  const switches=[['links','显示 NSFW 作品连接箭头'],['badges','显示 NSFW 标识'],['blur','模糊 NSFW 作品封面']];
- const rows=switches.map(([key,label])=>'<button class="prefRow" type="button" role="switch" data-nsfw="'+key+'" aria-checked="'+displayPreferences[key]+'"'+
-  (key!=='links'&&!displayPreferences.links?' disabled':'')+'><span>'+T(label)+'</span><i aria-hidden="true"></i></button>').join('');
- modal(T('显示设置'),'<section class="prefsPanel"><div class="prefTitle"><span>NSFW</span><small lang="'+uiLanguage+'">'+locales[uiLanguage][0]+'</small></div>'+
-  '<div role="group" class="prefGroup" aria-label="NSFW">'+rows+'</div><p role="status" class="hint prefHint">'+settingsHint()+'</p>'+
-  (adminView?'':'<div class="prefTitle activityTitle"><span>'+T('关系探索')+'</span></div><div class="prefGroup">'+activitySwitch()+'</div><p class="hint prefHint activityHint">'+esc(T(activityHint))+'</p>')+
+ return '<div class="prefTitle"><span>NSFW</span><small lang="'+uiLanguage+'">'+locales[uiLanguage][0]+'</small></div>'+
+  '<div role="group" class="prefGroup" aria-label="NSFW">'+switches.map(([key,label])=>'<button class="prefRow" type="button" role="switch" data-nsfw="'+key+'" aria-checked="'+displayPreferences[key]+'"'+
+   (nsfwDisabled(key)?' disabled':'')+'><span>'+esc(T(label))+'</span><i aria-hidden="true"></i></button>').join('')+
+  '</div><p role="status" class="hint nsfwHint">'+settingsHint()+'</p>'
+}
+function displaySettings(){
+ if(!adminView)return mapPreferences();
+ modal(T('显示设置'),'<section class="prefsPanel">'+nsfwRows()+
   '<div class="prefFooter"><button class="textlink" data-act="resetDisplay">'+T('恢复本语言默认值')+'</button>'+
   '<button class="btn primary" data-act="close">'+T('完成')+'</button></div></section>')
 }
+function nsfwDisabled(key){
+ return (!adminView&&!state.adult)||(key!=='links'&&!displayPreferences.links)
+}
 function settingsHint(){
- return !displayPreferences.links?T('连线已隐藏。作品仍可浏览，标识和封面沿用当前设置。打开连线后可调整。'):
-  T('这些设置按语言分别保存。如需隐藏作品，请使用「筛选」。')
+ if(!adminView&&!state.adult)return T('成人作品已隐藏。重新显示作品时沿用以下设置。');
+ if(!displayPreferences.links)return T('连线已隐藏。作品仍可浏览，标识和封面沿用当前设置。打开连线后可调整。');
+ return T('连线、标识和模糊偏好按语言分别保存。')
+}
+function syncNSFW(){
+ for(const row of $$('#modal [data-nsfw]')){
+  row.disabled=nsfwDisabled(row.dataset.nsfw);
+  row.setAttribute('aria-checked',String(displayPreferences[row.dataset.nsfw]))
+ }
+ const hint=$('#modal .nsfwHint');
+ if(hint)hint.textContent=settingsHint()
 }
 function updateDisplay(key){
  if(key==='reset')Object.assign(displayPreferences,nsfwDefaults(uiLanguage));
  else{
-  if(!Object.hasOwn(displayPreferences,key)||key!=='links'&&!displayPreferences.links)return;
+  if(!Object.hasOwn(displayPreferences,key)||nsfwDisabled(key))return;
   displayPreferences[key]=!displayPreferences[key]
  }
  savePreference(nsfwKey(uiLanguage),JSON.stringify(displayPreferences));
- for(const row of $$('#modal [data-nsfw]')){
-  row.disabled=row.dataset.nsfw!=='links'&&!displayPreferences.links;
-  row.setAttribute('aria-checked',String(displayPreferences[row.dataset.nsfw]))
- }
- $('#modal .prefHint').textContent=settingsHint();
+ syncNSFW();
  refreshPreferences();
  if(state.page==='archive'&&archive)archiveList();
  if(state.page==='notes')notes()
+ if(state.page==='about'&&key==='reset')aboutProject()
 }
 
