@@ -6,10 +6,10 @@ const portraitFor=id=>D.portraits?.[id]||P[id]?.avatar||null;
 // Visual fields share a warm family. The legend order is independent of the tie-break order.
 const specialties={
  '图像':'#d23d28','漫画':'#941d38','动画':'#e8694f','装帧':'#bb416d',
- '音乐':'#325fc7','游戏':'#8146b8','工具':'#334c65','文字':'#be7300',
- '周边':'#885332','其他':'#634354'
+ '音乐':'#325fc7','音声':'#544a9f','游戏':'#8146b8','工具':'#334c65','文字':'#be7300',
+ '兽装':'#a65311','造型':'#7a3340','周边':'#885332','其他':'#634354'
 };
-const roleOrder=['音乐','图像','游戏','漫画','装帧','文字','动画','周边','工具','其他'];
+const roleOrder=['音乐','图像','游戏','漫画','装帧','文字','动画','周边','工具','音声','兽装','造型','其他'];
 const edgeOutline='#747680';
 function outlineFor(id,role){
  if(D.outlines?.[id]==='edge')return edgeOutline;
@@ -17,14 +17,19 @@ function outlineFor(id,role){
 }
 function explicitRoles(r){
  let s=r.label||'',list=[];
- if(/音乐|作词|编曲|演唱|混音|主唱|和声|作曲|演奏|歌唱|乐曲|作編曲|调声|音频母带|补词|译词|填词|声源提供|声源（本版|声库发布|原音设定|(?:UST|MIDI) 工程/.test(s))list.push('音乐');
- if(/^画$|^彩色扉页$|插画|插图|画师|图像|绘画|绘制|绘图|壁纸|背景图|图画|原画|绘本|角色设定图|角色设计|线稿|社团目录图|上色|贺图|卷首彩页|^封面$/.test(s))list.push('图像');
- if(/^游戏(?:$|制作|数据|谱面)|プログラム|程序|角色制作|场景制作|RPG 制作|谱面制作/.test(s))list.push('游戏');
+ if(/音乐|作词|编曲|配乐|演唱|混音|主唱|和声|作曲|演奏|歌唱|乐曲|作編曲|调声|音频母带|补词|译词|填词|声源提供|声源（本版|声库发布|声库制作|声库企划|原音设定|(?:UST|MIDI) 工程/.test(s))list.push('音乐');
+ if(/^画$|^彩色扉页$|插画|插图|画师|图像|绘画|绘制|绘图|壁纸|背景图|图画|原画|绘本|角色设定图|立绘(?:绘制|设计|$)|角色设计|线稿|社团目录图|上色|贺图|卷首彩页|^封面$/.test(s))list.push('图像');
+ if(/^游戏(?:$|制作|数据|谱面|导演|设计|平衡|企划|开发)|プログラム|程序|角色制作|场景制作|RPG 制作|谱面制作/.test(s))list.push('游戏');
  if(/漫画/.test(s)||(/编绘/.test(s)&&/漫画/.test(N[r.b]?.media||'')))list.push('漫画');
- if(/小说|短篇文字|脚本|编剧|故事原作|续写.*对白|界面翻译|中文翻译/.test(s))list.push('文字');
- if(/转换器开发|恒星系设定|字体设计与修订/.test(s))list.push('工具');
- if(/动画|映像制作|影像 · movie|视频制作|制作视频/.test(s))list.push('动画');
- if(/设计|标志|装帧|排版|书衣|碟面像素图案/.test(s)&&!list.includes('图像')&&!list.includes('工具'))list.push('装帧');
+ if(/小说|短篇文字|诗歌|诗作|脚本|剧本|编剧|剧情事件文本|故事原作|续写.*对白|界面翻译|中文翻译/.test(s))list.push('文字');
+ if(/配音|旁白|声优|声演|音声剧制作|广播制作/.test(s))list.push('音声');
+ // Credit makers separately from photographers, illustrators and performers.
+ if(/(?:兽装|着ぐるみ)(?:面具|头部|道具|原型)?(?:自制|制作|製作|造型)/.test(s))list.push('兽装');
+ if(/三维建模|角色建模|场景造型|原型制作|模型制作|羊毛毡制作|立体造型|手办制作|木制造型|木雕|纸模型|黏土|布偶制作|手偶制作|毛线钩织|折纸制作/.test(s)&&!list.includes('兽装'))list.push('造型');
+ if(/转换器开发|恒星系设定|字体设计与修订|工具开发/.test(s))list.push('工具');
+ if(/动画|映像制作|影像制作|影像 · movie|视频制作|制作视频(?!原创配乐)/.test(s))list.push('动画');
+ if(/兽装设计草图|角色草图/.test(s)&&!list.includes('图像'))list.push('图像');
+ if(/设计|标志|装帧|排版|书衣|碟面像素图案/.test(s)&&!list.some(k=>['图像','工具','造型','兽装'].includes(k)))list.push('装帧');
  if(/徽章|其他周边|团扇|实体周边/.test(s))list.push('周边');
  return list
 }
@@ -32,7 +37,11 @@ function mediumRoles(work){
  const t=work?.media||'';
  if(/音乐|音楽|曲目|楽曲|编曲|原声|BMS|UTAU|配乐/.test(t))return ['音乐'];
  if(/漫画|マンガ|コミック/.test(t))return ['漫画'];
- if(/小说|小説|文字|文章|散文|剧本/.test(t)&&!/视觉小说/.test(t))return ['文字'];
+ if(/小说|小説|文字|文章|散文|诗歌|剧本/.test(t)&&!/视觉小说/.test(t))return ['文字'];
+ if(/^(?:兽装|着ぐるみ)(?:$|制作| · 制作|穿戴指南)/.test(t))return ['兽装'];
+ if(/三维模型|立体造型|羊毛毡|手办|实体模型|手作布偶|纸模型/.test(t))return ['造型'];
+ if(/广播剧|音声/.test(t))return ['音声'];
+ if(/图鉴|绘画教程|角色立绘素材|设定资料集/.test(t))return ['图像'];
  if(/动画|アニメ|動画|影片|映像|Flash/.test(t))return ['动画'];
  if(/游戏|ゲーム|MUGEN|RPG|视觉小说/.test(t))return ['游戏'];
  if(/语言|工具|字体|转换器|软件/.test(t))return ['工具'];

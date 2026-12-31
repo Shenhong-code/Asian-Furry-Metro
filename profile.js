@@ -10,7 +10,7 @@ const stampNew=d=>newAt(d)?'<span class="sticker">'+T('新增')+'</span>':'';
 function contributionDate(item,person){
  const work=N[item.key];
  const first=item.edges.filter(e=>e.a===person&&e.kind==='credit'&&e.date).sort(byDate)[0];
- return first&&(first.editionDate||work.versions?.some(v=>v.date===first.date))?first.date:work.date
+ return first&&(first.creditObserved||first.editionDate||work.versions?.some(v=>v.date===first.date))?first.date:work.date
 }
 function contactVisible(field){
  return field.kind==='刊载联络'&&field.value&&field.date&&within(field.date)&&allowed(field.work)
@@ -24,7 +24,7 @@ function dataFor(id){
  let picks=(p?.picks||[]).filter(x=>works.some(w=>w.key===x.work));
  let aliases=new Map();
  for(let e of es){
-  if(e.a!==id||!e.signature)continue;
+  if(!isWorkByline(e,id)||!e.signature)continue;
   let name=e.signature.replace(/（表紙）|（カット）/g,'');
   if(!aliases.has(name))aliases.set(name,{name:e.signature_source?name+'（'+e.signature_source+'）':name,date:e.date,id:e.id})
  }
@@ -288,6 +288,7 @@ function backPage(c){
  let chosen=works.filter(w=>sheetCat==='全部'||w.cats.includes(sheetCat));
  let items=chosen.map((r,i)=>{
   let n=N[r.key],cover=contributionCover(r),banner=cover||isNsfw(r.key)?null:D.banners?.[r.key],pick=c.picks.find(x=>x.work===r.key);
+  const observed=r.edges.find(e=>e.a===c.id&&e.creditObserved&&e.date===r.date);
   const editions=r.edges.filter(e=>e.a===c.id&&e.editionDate).sort(byDate);
   const edition=editions[0];
   if(edition&&edition.editionDate!==n.date){
@@ -295,7 +296,7 @@ function backPage(c){
    if(release)n={...n,media:release.media||n.media,detail:release.detail||n.detail,source:edition.source||n.source}
   }
   return '<div class="bibliography'+(cover?' illustrated':'')+'">'+(cover?jacket(cover):'<div class="num">'+pad(i+1)+'</div>')+'<div><button data-jump="'+esc(n.id)+'" class="bookTitle">'+nsfw(n.id)+esc(title(n.id))+'</button>'+altTitle(n.id)+
-   '<small>'+[dateText(r.date),esc(T(n.media)),esc([...new Set(r.edges.map(e=>editions.length>1&&e.editionDate?[T(e.editionDate===n.date?'初版':'网页版'),dateText(e.date),T(e.label)].join(' · '):T(e.label)))].join('、'))].filter(Boolean).join('　')+stampNew(r.date)+'</small>'+projectParticipation(c.id,n.id)+
+   '<small>'+[dateText(r.date),observed?esc(T(observed.date_kind)):'',esc(T(n.media)),esc([...new Set(r.edges.map(e=>editions.length>1&&e.editionDate?[T(e.editionDate===n.date?'初版':'网页版'),dateText(e.date),T(e.label)].join(' · '):T(e.label)))].join('、'))].filter(Boolean).join('　')+stampNew(r.date)+'</small>'+projectParticipation(c.id,n.id)+
    (pick&&pick.why&&!/20\d\d/.test(pick.why)?'<p class="pickReason">'+T('选读')+'　'+esc(T(pick.why))+'</p>':'')+
    (n.detail&&(!n.detail_since||within(n.detail_since))?'<p class="workDetail">'+esc(T(n.detail))+'</p>':'')+
    authorNotes(n.id,c.id)+
