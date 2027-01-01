@@ -163,6 +163,25 @@ function rotatePoint(x,y,degrees){
  const radians=degrees*Math.PI/180,c=Math.cos(radians),s=Math.sin(radians);
  return [c*x-s*y,s*x+c*y]
 }
+// Signed sweep in screen coordinates. Inside a small central circle use
+// tangential travel instead of angle so crossing the pivot cannot flip the map.
+function turnSweep(ax,ay,bx,by){
+ const cross=ax*by-ay*bx;
+ if(!cross)return 0;
+ const dx=bx-ax,dy=by-ay,len2=dx*dx+dy*dy;
+ const radius2=64*64,dot=ax*bx+ay*by;
+ const disc=radius2*len2-cross*cross;
+ if(disc>0){
+  const mid=-(ax*dx+ay*dy),half=Math.sqrt(disc);
+  const enter=Math.max(0,(mid-half)/len2),leave=Math.min(1,(mid+half)/len2);
+  if(enter<leave){
+   const first=enter?Math.atan2(enter*cross,ax*(ax+dx*enter)+ay*(ay+dy*enter)):0;
+   const last=leave<1?Math.atan2((1-leave)*cross,bx*(ax+dx*leave)+by*(ay+dy*leave)):0;
+   return (first+cross*(leave-enter)/radius2+last)*180/Math.PI
+  }
+ }
+ return Math.atan2(cross,dot)*180/Math.PI
+}
 function orientNodes(nodes,degrees,grid){
  if(!degrees)return;
  grid.clear();
@@ -692,7 +711,7 @@ function bindPan(stage){
   const pins=board.areaPins;
   if(pins)pins.style.visibility='hidden';
   drag.preview={world,base:world.getAttribute('transform'),upright,pins};
-  stage.style.cursor='ew-resize'
+  stage.style.cursor='grabbing'
  }
  function previewTurn(){
   if(board!==drag.owner)return;
@@ -707,7 +726,7 @@ function bindPan(stage){
   if(board!==drag.owner)return;
   world.setAttribute('transform',base);
   for(const [el,translate] of upright)el.setAttribute('transform',translate);
-  turnNetwork(drag.angle)
+  turnNetwork(Math.round(drag.angle))
  }
  function renderFrame(){
   frame=0;
@@ -733,6 +752,15 @@ function bindPan(stage){
  function capture(id){
   try{stage.setPointerCapture(id)}catch{} // The pointer can already be up.
  }
+ // Edge or a window switch can consume the release. Keep the last angle
+ // seen with the right button held, then let the next input start afresh.
+ function endTurn(){
+  if(!drag?.turn)return;
+  const pointerId=drag.id;
+  done({type:'interrupted',pointerId});
+  if(stage.hasPointerCapture(pointerId))stage.releasePointerCapture(pointerId)
+ }
+ function leavePage(){if(document.hidden)endTurn()}
  function startMoving(){
   clearTimeout(relabelTimer);clearTimeout(cameraIdle);
   board.interacting=true;suppress=true;
@@ -742,9 +770,15 @@ function bindPan(stage){
  stage.ondragstart=e=>e.preventDefault();
  stage.oncontextmenu=e=>{if(board?.model.social&&e.button===2)e.preventDefault()};
  stage.onpointerdown=e=>{
-  const turn=e.button===2&&e.pointerType==='mouse'&&board?.model.social;
+  const turn=e.pointerType==='mouse'&&board?.model.social&&
+             (e.button===2||e.button===0&&e.ctrlKey);
   if(!board||drag?.turn||turn&&pointers.size||!turn&&e.button!==0&&e.button!==1)return;
-  if(turn){e.preventDefault();capture(e.pointerId)}
+  if(turn){
+   e.preventDefault();capture(e.pointerId);
+   window.addEventListener('blur',endTurn);
+   window.addEventListener('pagehide',endTurn);
+   document.addEventListener('visibilitychange',leavePage)
+  }
   flush();pause();stopMotion();hideTip();
   pointers.set(e.pointerId,{x:e.clientX,y:e.clientY});
   if(pointers.size>1){
@@ -752,11 +786,18 @@ function bindPan(stage){
   }
   suppress=false;box=stage.getBoundingClientRect();
   const target=e.target.closest('[data-node],[data-proof]');
-  const key=dragNodes&&!e.shiftKey&&e.button===0&&target?.dataset.node;
+  const key=!turn&&dragNodes&&!e.shiftKey&&e.button===0&&target?.dataset.node;
   const pose=key&&board.nodes.get(key);
   drag={id:e.pointerId,turn,owner:board,point:pose&&{id:key,x:pose.x,y:pose.y},x:e.clientX,y:e.clientY,
         cx:camera.x,cy:camera.y,moving:false,threshold:e.pointerType==='touch'?7:4,
         tap:e.pointerType==='touch'&&target,start:e.timeStamp}
+  if(turn){
+   drag.buttonMask=e.button===2?2:1;
+   drag.ox=box.left+box.width/2;drag.oy=box.top+box.height/2;
+   drag.ux=drag.x-drag.ox;drag.uy=drag.y-drag.oy;drag.angle=0;
+   // A press right on the pivot has no bearing. Keep horizontal control there.
+   drag.center=Math.hypot(drag.ux,drag.uy)<3
+  }
  };
  function track(e){
   const pos=pointers.get(e.pointerId);
@@ -770,22 +811,36 @@ function bindPan(stage){
   }else{
    const dx=pos.x-drag.x,dy=pos.y-drag.y;
    if(!drag.moving){
-    if(dx*dx+(drag.turn?0:dy*dy)<drag.threshold**2)return;
+    if(dx*dx+dy*dy<drag.threshold**2)return;
     startMoving();drag.moving=true;
     if(drag.turn)beginTurn()
    }
-   if(drag.turn)drag.angle=Math.round(dx*.5)%360;
+   if(drag.turn){
+    const x=pos.x-drag.ox,y=pos.y-drag.oy;
+    drag.angle=drag.center?dx*(drag.y>drag.oy?-.5:.5):drag.angle+turnSweep(drag.ux,drag.uy,x,y);
+    drag.ux=x;drag.uy=y
+   }
    else if(drag.point){drag.dx=dx;drag.dy=dy}
    else{camera.x=drag.cx+dx;camera.y=drag.cy+dy}
   }
   queueFrame()
  }
  stage.onpointermove=e=>{
+  if(drag?.turn&&drag.id===e.pointerId&&!(e.buttons&drag.buttonMask))return endTurn();
   if(pointers.has(e.pointerId)&&drag)track(e);
   else if(!drag)showTip(e.target.closest('[data-node],[data-proof]'),e)
  };
  function done(e){
   if(!pointers.has(e.pointerId))return;
+  if(drag?.turn){
+   window.removeEventListener('blur',endTurn);
+   window.removeEventListener('pagehide',endTurn);
+   document.removeEventListener('visibilitychange',leavePage);
+   if(board!==drag.owner||!stage.isConnected){
+    cancelAnimationFrame(frame);frame=0;
+    pointers.clear();drag=null;stage.style.cursor='';return
+   }
+  }
   if(e.type==='pointerup')track(e);
   else suppress=true;
   pointers.delete(e.pointerId);

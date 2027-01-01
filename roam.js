@@ -20,21 +20,43 @@ function outlineFor(id,role){
  return specialties[role]||specialties[D.networkJobs?.[id]]||'transparent'
 }
 function explicitRoles(r){
- let s=r.label||'',list=[];
- if(/音乐|作词|编曲|配乐|演唱|混音|主唱|和声|作曲|演奏|歌唱|乐曲|作編曲|调声|音频母带|补词|译词|填词|声源提供|声源（本版|声库发布|声库制作|声库企划|原音设定|(?:UST|MIDI) 工程/.test(s))list.push('音乐');
- if(/^画$|^彩色扉页$|插画|插图|画师|图像|绘画|绘制|绘图|壁纸|背景图|图画|原画|绘本|角色设定图|立绘(?:绘制|设计|$)|角色设计|服装设计|衣装设计|衣装デザイン|像素画|线稿|社团目录图|上色|贺图|卷首彩页|^封面$/.test(s))list.push('图像');
- if(/^游戏(?:$|制作|数据|谱面|导演|设计|平衡|企划|开发)|プログラム|程序|角色制作|场景制作|RPG 制作|谱面制作/.test(s))list.push('游戏');
- if(/漫画/.test(s)||(/编绘/.test(s)&&/漫画/.test(N[r.b]?.media||'')))list.push('漫画');
- if(/小说|短篇文字|诗歌|诗作|脚本|剧本|编剧|剧情事件文本|故事原作|续写.*对白|界面翻译|中文翻译/.test(s))list.push('文字');
- if(/配音|旁白|声优|声演|音声剧制作|广播制作/.test(s))list.push('音声');
+ const s=r.label||'',media=N[r.b]?.media||'',list=[];
+ const webTool=/网页组件|桌面工具|桌面宠物|伺か/.test(media)&&/程序|组件开发|脚本开发|工具制作/.test(s);
+ const speech=/声音设计|音响设计|对话调声|广播制作|有声化制作|(?:对白|独白|对话|短剧)制作/.test(s)||
+  /音声|广播剧/.test(media)&&/调声|声音处理|声演/.test(s);
+ const wearable=/^(兽装|着ぐるみ)/.test(media)&&/制作|造型|手缝|缝制|制版|喷绘|试配/.test(s)&&!/摄影|视频制作|设定图制作/.test(s);
+ const physical=/立体造型/.test(media)&&/实体造型|角色立体制作|制作模型|原型与实体制作/.test(s)||/立体场景/.test(media)&&/造型制作/.test(s)||/木作|木雕|陶塑|陶瓷群像|陶偶|陶猫|布艺造型|黏土|手办|纸模型|立体纸模|纸艺群像|和纸(?:人偶|群像)|桐塑人偶|玩偶.*编织|立体群像/.test(s)||
+  /编织玩偶|黏土|陶瓷群像|陶偶/.test(media)&&/场景制作|群像制作|编织|陶塑|彩绘/.test(s);
+ const combatScript=/对战脚本/.test(s)&&/游戏|MUGEN/.test(media);
+ const sprite=/角色图块制作|原创角色设定|像素行走图|行走图改绘|立绘与脸图/.test(s)||
+  /游戏像素画素材|合作游戏角色素材/.test(media)&&/造型设计|角色原案/.test(s);
+ if(/立体造型/.test(media)&&/^原作角色与模型补充设定$/.test(s))list.push('图像');
+ if(/赛车涂装设计|现场速写|兽装摄影|^图片提供$|^人偶剧美术$|设计原案讲解/.test(s))list.push('图像');
+ if(/(?:纸扎)?人偶(?:群像|与服饰)?制作/.test(s)&&!wearable&&!physical)list.push('造型');
+ if(/说明文撰写|图文撰写|故事创作/.test(s))list.push('文字');
+ if(/^主持创作对谈$/.test(s))list.push('音声');
+ if(/兽装演出角色原作|兽装三视图|合影摄影/.test(s))list.push('图像');
+ if(/随笔撰写|个人站(?:活动)?图文(?:编写|记录)|教程撰写与纸样制作说明/.test(s))list.push('文字');
+ if(/针毡制作|模型组装|可动套件制作/.test(s)||/三维角色模型/.test(media)&&/建模/.test(s))list.push('造型');
+ if(/影像剪辑/.test(s))list.push('动画');
+ if(webTool)list.push('工具');
+ if(/伺か/.test(media)&&/^桌面角色设定与对话$/.test(s))list.push('文字');
+ if(/伺か/.test(media)&&/^追加外观制作$/.test(s)||/软件/.test(media)&&/^角色图形设计$/.test(s))list.push('图像');
+ if(/软件/.test(media)&&/^原案与制作指导$/.test(s))list.push('工具');
+ if(/音乐|作词|编曲|配乐|演唱|主唱|作曲|演奏|歌唱|乐曲|作編曲|音频母带|补词|译词|填词|声源提供|声源（本版|声库发布|声库制作|声库企划|音源制作指导|原音设定|(?:UST|MIDI) 工程/.test(s)||!speech&&/调声|混音|和声/.test(s))list.push('音乐');
+ if(sprite||/^画$|^彩色扉页$|插画|插图|画师|图像|绘画|绘制|绘图|壁纸|背景图|图画|原画|绘本|角色设定图|立绘(?:绘制|设计|$)|角色设计|服装设计|衣装设计|衣装デザイン|像素画|线稿|社团目录图|上色|贺图|卷首彩页|^封面$/.test(s)&&!(wearable&&/条纹绘制/.test(s)))list.push('图像');
+ if(!webTool&&(combatScript||/^游戏(?:$|制作|数据|谱面|导演|设计|平衡|企划|开发|关卡|总监)|プログラム|程序|角色制作|武器等级系统设计|RPG 制作|谱面制作/.test(s)||/场景制作/.test(s)&&!physical))list.push('游戏');
+ if(/漫画(?!有声化)/.test(s)||(/编绘/.test(s)&&/漫画/.test(media)))list.push('漫画');
+ if(!combatScript&&/撰文|小说|短篇文字|诗歌|诗作|脚本|剧本|编剧|剧情事件文本|故事原作|续写.*对白|界面翻译|中文翻译/.test(s))list.push('文字');
+ if(speech||/配音|旁白|声优|声演|音声剧制作/.test(s))list.push('音声');
  // Credit makers separately from photographers, illustrators and performers.
- if(/(?:兽装|着ぐるみ)(?:面具|头部|道具|原型)?(?:自制|制作|製作|造型)/.test(s))list.push('兽装');
- if(/三维建模|角色建模|场景造型|原型制作|模型制作|羊毛毡制作|立体造型|手办制作|木制造型|木雕|纸模型|黏土|布偶制作|手偶制作|毛线钩织|折纸制作/.test(s)&&!list.includes('兽装'))list.push('造型');
+ if(wearable||/兽头制作教程/.test(s)||/(?:兽装|着ぐるみ)(?:面具|头部|道具|原型)?(?:自制|制作|製作|造型)/.test(s))list.push('兽装');
+ if((physical||/三维建模|角色建模|场景造型|原型制作|制作原型|模型制作|羊毛毡制作|立体造型|手办制作|木制造型|布偶制作|手偶制作|毛线钩织|折纸制作/.test(s))&&!list.includes('兽装'))list.push('造型');
  if(/转换器开发|恒星系设定|字体设计与修订|工具开发/.test(s))list.push('工具');
- if(/动画|映像制作|影像制作|影像 · movie|视频制作|制作视频(?!原创配乐)/.test(s))list.push('动画');
+ if(/动画|短片制作|映像制作|影像制作|影像 · movie|视频制作|视频剪辑|制作视频(?!原创配乐)/.test(s))list.push('动画');
  if(/兽装设计草图|角色草图/.test(s)&&!list.includes('图像'))list.push('图像');
- if(/设计|标志|装帧|排版|书衣|碟面像素图案/.test(s)&&!list.some(k=>['图像','工具','造型','兽装'].includes(k)))list.push('装帧');
- if(/徽章|其他周边|团扇|实体周边/.test(s))list.push('周边');
+ if(/设计|标志|装帧|排版|书衣|碟面像素图案/.test(s.replace(/声音设计|音响设计/g,''))&&!list.some(k=>['图像','工具','造型','兽装','游戏'].includes(k)))list.push('装帧');
+ if(/徽章|其他周边|团扇|实体周边|猫包制作/.test(s))list.push('周边');
  return list
 }
 function mediumRoles(work){
@@ -42,13 +64,13 @@ function mediumRoles(work){
  if(/音乐|音楽|曲目|楽曲|编曲|原声|BMS|UTAU|配乐/.test(t))return ['音乐'];
  if(/漫画|マンガ|コミック/.test(t))return ['漫画'];
  if(/小说|小説|文字|文章|散文|诗歌|剧本/.test(t)&&!/视觉小说/.test(t))return ['文字'];
- if(/^(?:兽装|着ぐるみ)(?:$|制作| · 制作|穿戴指南)/.test(t))return ['兽装'];
- if(/三维模型|立体造型|羊毛毡|手办|实体模型|手作布偶|纸模型/.test(t))return ['造型'];
+ if(/^(?:兽装|着ぐるみ)(?:$|制作|部件| · 制作|穿戴指南)/.test(t))return ['兽装'];
+ if(/木作浮雕|木雕|陶塑|陶瓷群像|陶偶|编织玩偶|黏土|三维模型|立体造型|羊毛毡|手办|实体模型|手作布偶|纸模型|立体纸模|备中纸扎|桐塑|纸艺场景/.test(t))return ['造型'];
  if(/广播剧|音声/.test(t))return ['音声'];
- if(/图鉴|绘画教程|角色立绘素材|设定资料集/.test(t))return ['图像'];
+ if(/图鉴|绘画教程|绘画过程|图形迷宫|角色立绘素材|设定资料集/.test(t))return ['图像'];
  if(/动画|アニメ|動画|影片|映像|Flash/.test(t))return ['动画'];
  if(/游戏|ゲーム|MUGEN|RPG|视觉小说/.test(t))return ['游戏'];
- if(/语言|工具|字体|转换器|软件/.test(t))return ['工具'];
+ if(/语言|工具|字体|转换器|软件|网页组件/.test(t))return ['工具'];
  if(/周边|グッズ|挂画|挂历|日历|台历|明信片|徽章|海报|抱枕|挂件|卡片|钥匙扣/.test(t))return ['周边'];
  if(/插画|画像|图像|插图|角色设定|图集|图包|画集|画册|设定集|绘本|壁纸|イラスト|\bCG\b/i.test(t))return ['图像'];
  if(/同人誌|同人志|合志|合誌|刊物|杂志|合辑|刊本|本子/.test(t))return ['漫画'];
@@ -917,6 +939,15 @@ function socialLegend(m){
  return '<button type="button" class="categoryLegend" data-act="legend" title="'+T('查看头像描边与连线含义')+'">'+legendFields(m)+'</button>'+
  '<button type="button" data-act="legend" class="lineLegend" aria-label="'+T('连线图例')+'">'+legendConnections.map(([mode,label])=>legendLine(mode,label)).join('')+'</button>'
 }
+function rotationGuide(){
+ const homepage=new URL('.',location.href);
+ const site=/^https?:$/.test(homepage.protocol)?'<p>'+esc(T('在「禁用这些站点的鼠标手势」中添加下方的本站地址，然后刷新图谱。其他网站仍可使用手势。'))+'</p><code>'+esc(homepage.href)+'</code>':'';
+ return '<p>'+T('按住右键绕画布中心拖动，也可按住 Ctrl 用左键拖动。点击右下角的角度可回正。')+'</p>'+
+  '<details class="gestureHelp"><summary>'+esc(T('右键触发了浏览器手势？'))+'</summary>'+
+  '<p>'+esc(T('按住 Ctrl，再用左键在空白处绕图心拖动。想顺时针转，可以在图心上方向右拖，也可以在下方向左拖。'))+'</p>'+
+  (site?'<p>'+esc(T('想在 Edge 中继续使用右键，可将下面的地址复制到地址栏，按回车打开鼠标手势设置。'))+'</p><code>edge://settings/appearance/browserBehavior/mouseGestures</code>'+site:'')+
+  '</details>'
+}
 function artistLegend(){
  const fields=legendFields(board.model,true);
  const rows=legendConnections.map(([mode,label,detail])=>'<div>'+legendLine(mode,label)+'<p>'+esc(T(detail))+'</p></div>').join('');
@@ -930,7 +961,7 @@ function artistLegend(){
   '<p class="hint">'+T('线条粗细依据当前时点的公开记录。私人交情仅凭这些记录无法判断。')+'</p>'+
   '<p class="hint">'+T('每个方向按作品去重，前三件逐次加强连线。其余收藏照常列出。')+'</p>'+
   '<p class="hint">'+T('总览保留连接各组的主线。放大可看附近的联系，选中创作者后可展开全部连线。点击连线查看出处。')+'</p></section>'+
-  '<section><h3>'+T('旋转关系网')+'</h3><p>'+T('按住鼠标右键左右拖动，点击右下角的角度可回正。')+'</p>'+
+  '<section><h3>'+T('旋转关系网')+'</h3>'+rotationGuide()+
   '<h3>'+T('节点大小')+'</h3><p>'+T('可选等大、按连接人数、按作品数，或两者各占一半。人数和作品数分别去重，随时间和筛选变化。')+'</p>'+
   '<h3>'+T('选中头像常显')+'</h3><p>'+T('缩小后，较小的头像简化为分类色点。打开此项可在任意比例下保留当前选中者的头像，缺图时保留首字。切换选中者时跟随移动。')+'</p></section></div>')
 }

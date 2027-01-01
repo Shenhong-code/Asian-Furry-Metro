@@ -52,7 +52,7 @@ function banners(c){
  }).join('')+'</div>'
 }
 let byArtwork=new Map(),indexedCovers;
-function editionsFor(id){
+function editionsFor(id,credits=null){
  if(indexedCovers!==D.covers){
   indexedCovers=D.covers;byArtwork=new Map();
   for(const art of Object.values(D.covers||{})){
@@ -61,10 +61,11 @@ function editionsFor(id){
   }
  }
  if(!byArtwork.has(id)||!allowed(id))return [];
- return byArtwork.get(id).filter(a=>!a.date||within(a.date)).sort((a,b)=>Number(!!b.manual)-Number(!!a.manual)||(b.date||'').localeCompare(a.date||''))
+ return byArtwork.get(id).filter(a=>(!a.credit||credits?.has(a.credit))&&(!a.date||within(a.date)))
+  .sort((a,b)=>Number(!!b.manual)-Number(!!a.manual)||Number(!!b.credit)-Number(!!a.credit)||(b.date||'').localeCompare(a.date||''))
 }
 function artworkImage(art,lazy=false){
- const alt=esc(title(art.work)+' · '+T(art.role));
+ const alt=esc([title(art.work),T(art.role),art.artTitle,art.signature].filter(Boolean).join(' · '));
  if(art.region){
   const [x,y,w,h]=art.region;
   return '<svg class="archiveView" role="img" aria-label="'+alt+'" viewBox="'+[x,y,w,h].join(' ')+'" width="'+w+'" height="'+h+'" overflow="hidden">'+
@@ -74,7 +75,7 @@ function artworkImage(art,lazy=false){
 }
 const documentArt=art=>['原站题名页','原站发行预告表'].includes(art.role);
 function jacket(art,size='small',jump=false){
- const k=art.work,w=N[k],caption=[title(k),T(art.role),T(art.version),art.date||w.date].filter(Boolean).join(' · ');
+ const k=art.work,w=N[k],caption=[title(k),T(art.role),art.artTitle,art.signature,T(art.version),art.date||w.date].filter(Boolean).join(' · ');
  const label=jump?T('打开作品《{0}》',title(k)):[T('放大'),caption].join(' · ');
  const target=jump?'data-jump="'+esc(k)+'"':'data-cover="'+esc(art.key)+'"';
  if(size==='small'&&documentArt(art)){
@@ -85,7 +86,8 @@ function jacket(art,size='small',jump=false){
   (size==='pick'?nsfw(k):'')+'</button>'
 }
 function contributionCover(credit){
- const covers=editionsFor(credit.key);
+ const ids=credit.edges?.filter(e=>e.kind==='credit').map(e=>e.id);
+ const covers=editionsFor(credit.key,ids?.length?new Set(ids):null);
  if(covers[0]?.manual)return covers[0];
  if(credit.key==='m07-w-fate'&&credit.date===N[credit.key].date){
   return covers.find(c=>!c.date)||covers[0]
@@ -112,13 +114,16 @@ function imageSource(art){
 }
 function showCover(key){
  const art=D.covers?.[key];
- if(!art||!editionsFor(art.work).includes(art))return;
- const k=art.work,rest=editionsFor(k).filter(a=>a!==art);
- const stamp=[T(art.role),T(art.version),dateText(art.date||N[k].date)].filter(Boolean);
+ if(!art)return;
+ const k=art.work;
+ const others=editionsFor(k,art.credit?new Set([art.credit]):null);
+ if(!others.includes(art))return;
+ const rest=others.filter(a=>a!==art);
+ const stamp=[T(art.role),art.artTitle,art.signature,T(art.version),dateText(art.date||N[k].date)].filter(Boolean);
  const dims=art.region?art.region.slice(2):[art.width,art.height];
  modal(title(k),'<figure class="artPreview'+(blurredCover(k)?' coverBlur':'')+'">'+artworkImage(art)+
  '<figcaption>'+nsfw(k)+stamp.map(esc).join(' · ')+'</figcaption></figure>'+
- '<div class="routebar">'+rest.map(other=>'<button class="chip" data-cover="'+esc(other.key)+'">'+esc(T(other.version||other.role))+'</button>').join('')+
+ '<div class="routebar">'+rest.map(other=>'<button class="chip" data-cover="'+esc(other.key)+'">'+esc(other.artTitle||T(other.version||other.role))+'</button>').join('')+
   (state.focus!==k?goLink(k,T('作品档案'),'chip'):'')+imageSource(art)+'</div>'+
  '<p class="hint">'+(art.manual?'':esc(T(art.loc))+' · ')+dims.join(' × ')+'</p>'+src(art.ref,true))
 }
@@ -168,6 +173,61 @@ function description(c,rows=[]){
  let extra=n.detail&&(!n.detail_since||within(n.detail_since))?n.detail:n.note&&!/20\d{2}/.test(n.note)?n.note:n.why||n.media;
  return extra?'<p class="bioline">'+esc(T(extra))+'</p>':''
 }
+// Resolve only the published creator field. A work URL in S[field.ref]
+// documents the observation and must never supply a Pixiv user ID.
+function pixivAccount(f){
+ const explicit=f.channel==='pixiv'&&/^[1-9]\d{0,10}$/.test(f.value)?String(f.value):'';
+ const url=String(f.url||'').trim().replace(/^https?:\/\/web\.archive\.org\/web\/\d{4,14}(?:[a-z]+_)?\//i,'');
+ const pixiv=/^https?:\/\/(?:www\.|m\.)?pixiv\.net(?::80|:443)?\/(?:[a-z]{2}(?:-[a-z]{2})?\/)?(.*)$/i.exec(url);
+ if(!pixiv&&!explicit&&f.channel!=='pixiv')return null;
+ const path=pixiv?.[1]||'';
+ const id=/^(?:users|u)\/([1-9]\d{0,10})(?:[/?#]|$)/.exec(path)?.[1]||
+   (/^member\.php\?/.test(path)&&new URLSearchParams(path.split('#')[0].slice(11)).get('id'))||'';
+ // Preserve unresolved or conflicting evidence for the source dialog.
+ if(explicit&&id&&explicit!==id)return '';
+ return /^[1-9]\d{0,10}$/.test(explicit||id)?explicit||id:''
+}
+function pixivLink(id,full=false){
+ return out('https://www.pixiv.net/users/'+id,(full?'Pixiv · ':'')+id)
+}
+function publishedAddress(f){
+ if(f.channel==='email')return esc(f.value);
+ const id=pixivAccount(f);
+ if(id===null)return out(f.url,f.value);
+ return id?pixivLink(id,f.channel!=='pixiv'):esc(f.value)
+}
+function historyTarget(x){
+ const raw=String(x.original||x.url||'').trim();
+ if(!x.domain||!/^https?:\/\//i.test(raw))return '';
+ const dest=raw.replace(/^https?:\/\/web\.archive\.org\/web\/\d{4,14}(?:[a-z]+_)?\//i,'');
+ if(x.state==='已关闭'&&dest===raw)return '';
+ try{
+  const u=new URL(dest),base=new URL('https://'+x.domain);
+  const host=z=>z.hostname.replace(/^www\./i,'');
+  if(!/^https?:$/.test(u.protocol)||u.username||u.password||host(u)!==host(base))return '';
+  const basePath=base.pathname.replace(/\/$/,'');
+  if(basePath&&u.pathname!==basePath&&!u.pathname.startsWith(basePath+'/'))return '';
+  if(!x.original&&x.url===S[x.ref]?.url){
+   const tail=u.pathname.slice(basePath.length);
+   if(!/^\/?(?:index|home|top|main|prof(?:ile)?)?(?:\.s?html?|\.php)?$/i.test(tail)||u.search)return '';
+  }
+  return raw
+ }catch{return ''}
+}
+function siteName(x){
+ const id=pixivAccount(x);
+ const dest=id===null?historyTarget(x):'';
+ return (id?pixivLink(id,true):dest?out(dest,x.site):esc(x.site))+
+  '<button class="inlineRef" data-src="'+esc(x.ref)+'">'+T('出处')+' ↗</button>'
+}
+function historyAddress(x,detail=false){
+ if(pixivAccount(x)===null&&!historyTarget(x)){
+  const label=[dateText(x.date),esc(x.site),x.state?esc(T(x.state)):''].filter(Boolean).join(' · ');
+  return '<p>'+label+'</p>'+src(x.ref)
+ }
+ return '<div class="siteRecord"><time>'+dateText(x.date)+'</time>'+siteName(x)+
+  (x.state?'<small>'+esc(T(x.state))+'</small>':'')+'</div>'
+}
 function publishedContacts(rows){
  if(!rows.length)return '';
  const labels={pixiv:'Pixiv',twitter:'Twitter',furaffinity:'Fur Affinity',email:T('电子邮箱'),site:T('主页')};
@@ -183,11 +243,11 @@ function publishedContacts(rows){
    const common=x.loc&&fields.every(f=>f.loc===x.loc)?x.loc:'';
    const location=loc=>loc?'<small class="contactLoc">'+esc(T(loc))+'</small>':'';
    const ref=x.ref?'<button class="inlineRef" data-src="'+esc(x.ref)+'">'+T('出处')+' ↗</button>':'';
-   const context={roster:'参展名录',circle:'社团登记网址',personal:'作者公开联络'}[x.attribution];
+   const context={roster:'参展名录',circle:x.channel==='email'?'工房共用邮箱':'社团登记网址',personal:'作者公开联络'}[x.attribution];
    const caption=context?'<span>'+esc(T(context))+'</span>':goLink(x.work,title(x.work),'textlink');
    return '<div class="printedBook"><div><time>'+dateText(x.date)+'</time>'+caption+ref+location(common)+'</div><dl>'+
     fields.map(f=>'<dt>'+esc(labels[f.channel]||f.channel)+'</dt><dd><bdi>'+
-     (f.channel==='email'?esc(f.value):out(f.url,f.value))+'</bdi>'+(common?'':location(f.loc))+'</dd>').join('')+'</dl></div>'
+     publishedAddress(f)+'</bdi>'+(common?'':location(f.loc))+'</dd>').join('')+'</dl></div>'
   }).join('')+'</section>'
 }
 function authorNoteRows(work,author='',edges=D.edges){
@@ -212,7 +272,7 @@ function authorNotes(work,author=''){
 function aboutProfile(c){
  let {p,n,id,actor,works,related,es,aliases,home,versions,visible}=c;
  let avatar=portraitFor(id),aka=aliases.map(a=>'<button class="aliasRow" data-edges="'+esc(a.id)+'">'+esc(a.name)+' <time>'+dateText(a.date)+'</time>'+stampNew(a.date)+'</button>').join('');
- let sites=home.slice(-1).map(x=>'<div class="siteRecord"><button data-src="'+esc(x.ref)+'" class="textlink">'+esc(x.site)+' ↗</button><time>'+dateText(x.date)+'</time>'+stampNew(x.date)+'<span class="sticker '+(x.state==='已关闭'?'closed':'neutral')+'">'+esc(T(x.state))+'</span><small>'+esc(x.domain)+'</small></div>').join('');
+ let sites=home.slice(-1).map(x=>'<div class="siteRecord">'+siteName(x)+'<time>'+dateText(x.date)+'</time>'+stampNew(x.date)+'<span class="sticker '+(x.state==='已关闭'?'closed':'neutral')+'">'+esc(T(x.state))+'</span><small>'+esc(x.domain)+'</small></div>').join('');
  let heading=actor?T('创作记录'):n.kind==='work'?T('作品资料'):T('资料');
  let siteList=c.home.length>1?'<button class="textlink allSites" data-act="homeList">'+T('全部站址')+' · '+c.home.length+' ↗</button>':'';
  let info='';
@@ -378,16 +438,17 @@ function profileAction(act){
    !c.n.versions?.some(v=>!within(v.date)&&recordRefs(v).includes(k))):[];
   const records=[...c.hist,...c.home,...c.contacts,...notes,...c.versions,...ids,...c.es];
   const keys=[...new Set([...bibliography,...records.flatMap(recordRefs)])];
-  const images=[...new Set(editionsFor(id).flatMap(recordRefs))].filter(k=>!keys.includes(k)&&S[k]);
+  const personal=c.actor?c.works.map(contributionCover).filter(art=>art?.credit):[];
+  const images=[...new Set([...editionsFor(id),...personal].flatMap(recordRefs))].filter(k=>!keys.includes(k)&&S[k]);
   let summary=ids.map(ident=>'<div class="lead">'+esc(T(ident.judgement))+'<p>'+esc(T(ident.note))+'</p></div>').join('');
   modal(''+T('原页与依据')+' · '+title(id),summary+'<div class="row space">'+btn('more',T('保存与导出'),'download')+btn('nearby',T('逐条查看'),'list')+'</div>'+keys.map(k=>src(k,true)).join('')+
    (images.length?'<h3>'+T('图片来源')+'</h3>'+images.map(k=>src(k,true)).join(''):''))
  }else if(act==='homeList'){
-  modal(T('历次站址'),c.home.map(x=>'<p>'+esc(x.date)+' '+esc(x.site)+' · '+esc(T(x.state))+'</p>'+src(x.ref)).join(''))
+  modal(T('历次站址'),c.home.map(x=>historyAddress(x,true)).join(''))
  }else if(act==='contact'){
   const printed=publishedContacts(c.contacts);
-  const legacy=c.home.length?'<p class="hint">'+T('作者在这段时间公开的主页如下。过往的邮箱与留言地址只用于史料核查。')+'</p>'+c.home.map(x=>src(x.ref)).join(''):'';
-  modal(T('联系记录'),(printed||'<p>'+T('截至所选时点，未核实可用的联系渠道。')+'</p>')+legacy)
+  const legacy=c.home.length?'<p class="hint">'+T('作者在这段时间公开的主页如下。过往的邮箱与留言地址只用于史料核查。')+'</p>'+c.home.map(x=>historyAddress(x)).join(''):'';
+  modal(T('联系记录'),printed+legacy||'<p>'+T('截至所选时点，未核实可用的联系渠道。')+'</p>')
  }else if(act==='portrait'){
   let a=portraitFor(id);
   modal(''+T('头像出处')+' · '+title(id),a?'<div class="row"><img src="./portrait/'+imageFile(a)+'" width="144" alt="'+T('代表头像')+'"><div><p>'+esc(T(a.caption))+'</p>' +imageSource(a)+'</div></div><p class="hint">'+T('固定代表图，供不同年份辨认署名。')+'</p>'+src(a.ref,true):'<p>'+T('暂用署名首字。作者自选形象仍待核实。')+'</p>')

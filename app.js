@@ -229,9 +229,13 @@ function proof(es,info=''){
  let refs=new Set(),extras=new Set();
  let body=es.map(e=>{
   const keys=recordRefs(e);
+  const history=(e.history||[]).filter(v=>within(v.date)).map(v=>{
+   keys.push(...recordRefs(v));
+   return '<p class="hint"><time>'+dateText(v.date)+'</time>　'+esc(v.signature)+' · '+esc(T(v.label))+' <button class="inlineRef" data-src="'+esc(v.ref)+'">'+T('出处')+' ↗</button></p>'
+  }).join('');
   keys.forEach(k=>refs.add(k));
   for(let u of [e.source,e.other])if(u&&!keys.some(k=>S[k]?.url===u||S[k]?.actual===u))extras.add(u);
-  return '<div class="block"><div class="row">'+strength(e.status)+' <span class="tagline">'+esc(e.id)+'</span></div><div class="routebar">'+goLink(e.a)+' → '+goLink(e.b)+'</div><h3>'+esc(T(e.label))+'</h3><p class="hint">'+(e.signature?esc(signatureHeading(e))+' '+esc(e.signature)+'　':'')+esc(e.date||T('日期待查'))+' '+esc(T(e.date_kind||''))+'</p><p>'+esc(T(e.loc||e.evidence||'原始种子制作记录，待回页复核'))+'</p><small>'+esc(e.context||'')+'</small></div>'
+  return '<div class="block"><div class="row">'+strength(e.status)+' <span class="tagline">'+esc(e.id)+'</span></div><div class="routebar">'+goLink(e.a)+' → '+goLink(e.b)+'</div><h3>'+esc(T(e.label))+'</h3><p class="hint">'+(e.signature?esc(signatureHeading(e))+' '+esc(e.signature)+'　':'')+esc(e.date||T('日期待查'))+' '+esc(T(e.date_kind||''))+'</p><p>'+esc(T(e.loc||e.evidence||'原始种子制作记录，待回页复核'))+'</p>'+history+'<small>'+esc(e.context||'')+'</small></div>'
  }).join('');
  modal(T('关系依据'),(info?'<div class="lead">'+esc(info)+'</div>':'')+body+'<h3>'+T('查阅出处')+'</h3>'+[...refs].map(k=>src(k,true)).join('')+[...extras].map(u=>'<p class="space">'+out(u,u)+'</p>').join(''));
 }
@@ -372,7 +376,7 @@ function renderNet(preserve=false){
  let filt=state.strength==='strict'?T('仅原页'):state.strength==='checked'?T('已核'):T('筛选');
  let extra=hasFilters();
  $('#main').innerHTML='<div class="workspace"><div class="canvas">'+
-  '<div class="mapwrap" tabindex="0" aria-label="'+T('拖拽平移，滚轮缩放，Home 回到选中节点')+(state.view==='net'?' '+T('按住鼠标右键左右拖动，点击右下角的角度可回正。'):'')+'"></div>'+
+  '<div class="mapwrap" tabindex="0" aria-label="'+T('拖拽平移，滚轮缩放，Home 回到选中节点')+(state.view==='net'?' '+T('按住右键绕画布中心拖动，也可按住 Ctrl 用左键拖动。点击右下角的角度可回正。'):'')+'"></div>'+
  '<div class="canvasTop"><div class="row">'+seg('view',state.view,[['net',T('关系网'),'net'],['metro',T('地铁线'),'metro']])+
  regionTools()+'<div class="histBack">'+btn('back',T('上一步'),'back','icon')+'</div></div>'+
  '<div class="mapActions">'+btn('random',T('随机'),'random')+(adminView?btn('filter',filt,'filter',extra?'btn on':'btn'):'')+btn('compare',T('找路径'),'path','btn',true)+btn('expand',state.view==='net'?(state.expand?T('精简连线'):T('展开选中人的连线')):(state.expand?T('收起支线'):T('展开支线')),state.expand?'fold':'net','icon')+btn('fit',T('查看全图'),'fit','icon')+btn('more',T('收藏与导出'),'more','icon')+'</div></div>'+
@@ -742,7 +746,7 @@ function invoke(a){
   navigator.clipboard.writeText(u).then(()=>{closeModal();toast(T('已复制本地观察链接'))}).catch(()=>modal(T('复制本地链接'),'<input class="input" value="'+esc(u)+'">'));return
  }
  if(a==='export')return exportData();
- if(a==='help')return modal(T('如何读图'),'<p>'+T('拖动画布可平移，双指或滚轮可缩放。在「筛选与显示」中打开「拖动节点」可单独移动节点。点右下角准星回到选中节点，点百分比查看全图。')+'</p><p class="block">'+T('关系网只画创作者。实线连接共同署名者，箭头指向被提及者和友链的目标站主。地铁线以创作者为线、作品为站，支线溯到合作者。点击线段查看原始署名。')+'</p><p>'+T('点节点打开档案。底部时间轴可以拖动、滚轮缩放和按月观察。点击图钉切换自动隐藏。使用 Tab 和回车键也可选择节点。')+'</p>');
+ if(a==='help')return modal(T('如何读图'),'<p>'+T('拖动画布可平移，双指或滚轮可缩放。在「筛选与显示」中打开「拖动节点」可单独移动节点。点右下角准星回到选中节点，点百分比查看全图。')+'</p>'+rotationGuide()+'<p class="block">'+T('关系网只画创作者。实线连接共同署名者，箭头指向被提及者和友链的目标站主。地铁线以创作者为线、作品为站，支线溯到合作者。点击线段查看原始署名。')+'</p><p>'+T('点节点打开档案。底部时间轴可以拖动、滚轮缩放和按月观察。点击图钉切换自动隐藏。使用 Tab 和回车键也可选择节点。')+'</p>');
  if(a==='find'){
   let from=routeEndpoint('from'),to=routeEndpoint('to');
   if(!from||!to||from===to){$('#error').textContent=T('请选择两个不同的唯一署名或编号。');return}
@@ -840,6 +844,7 @@ function validState(o){
 let requestedArea='';
 // Preserve links to earlier bylines and work editions.
 function creditedId(id){
+ if(id==='a07-86de2ac3dfb71')return 's-cae3fed8bf9468f9';
  if(id==='jp25-p-da0ad6c3133fc906')return 'n40';
  if(id==='s-dddafca34c768c95')return 's-512d4026a8550cc6';
  if(id==='li08-beastory')return 'li08-lintgame';
@@ -906,9 +911,9 @@ let readSequence=0,reviewTimer;
 async function readGraph(){
  const seq=++readSequence;
  const [next,names,dict]=await Promise.all([
-  fetch('./data/data.json?v=006825f5afc9724c').then(r=>{if(!r.ok)throw Error(T('无法读取图谱'));return r.json()}),
-  fetch('./data/zh-Hans.json?v=143e1163b4314c30').then(r=>r.ok?r.json():{}).catch(()=>({})),
-  fetch('./data/i18n.json?v=0b64c00de82c000e').then(r=>{if(!r.ok)throw Error('Language data unavailable');return r.json()})
+  fetch('./data/data.json?v=d7dae1ca0070ad2f').then(r=>{if(!r.ok)throw Error(T('无法读取图谱'));return r.json()}),
+  fetch('./data/zh-Hans.json?v=918c0a74764fc8f7').then(r=>r.ok?r.json():{}).catch(()=>({})),
+  fetch('./data/i18n.json?v=cd0d89ae7413ecd4').then(r=>{if(!r.ok)throw Error('Language data unavailable');return r.json()})
  ]);
  if(seq!==readSequence)return false;
  D=next;N=dico(D.nodes);E=dico(D.edges);S=dico(D.sources);P=dico(D.profiles);hansNames=names;atlasTexts=dict;
